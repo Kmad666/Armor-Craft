@@ -55,25 +55,6 @@ def cut(v,reg):
             prev=cur; rows[-1].append(cur)
         hems.append(prev)
     return np.array(V),np.array(Q),idx,rows,hems
-GAP=.0032                                    # the cloth never comes closer to the skin than this
-def settle(V,Q,v,fq,rounds=60):
-    """Ease the cloth smooth, most of all where the legs join the seat, while holding it off the skin."""
-    from mathutils.bvhtree import BVHTree; from mathutils import Vector as X
-    bt=BVHTree.FromPolygons(v.tolist(),fq.tolist()); V=V.copy(); n=len(V)
-    e=np.vstack([Q[:,[0,1]],Q[:,[1,2]],Q[:,[2,3]],Q[:,[3,0]]]); e=np.unique(np.sort(e,1),axis=0); e=np.vstack([e,e[:,::-1]]); deg=np.bincount(e[:,0],minlength=n)
-    ef=np.sort(np.vstack([Q[:,[0,1]],Q[:,[1,2]],Q[:,[2,3]],Q[:,[3,0]]]),1); u,c=np.unique(ef,axis=0,return_counts=True); rim=np.zeros(n,bool); rim[u[c==1].ravel()]=True
-    y0=V[:,1].copy(); w=.10+.45*np.exp(-((y0-CROTCH+.015)/.05)**2)
-    def avg(A): B=np.zeros_like(A); np.add.at(B,e[:,0],A[e[:,1]]); return B/deg[:,None]
-    mid=abs(V[:,0])<1e-6
-    def hold(V):
-        for i,p in enumerate(V):
-            h=bt.find_nearest(X(p)); d=(X(p)-h[0]).dot(h[1])
-            if d<GAP: V[i]=np.array(h[0]+h[1]*GAP)
-        return V
-    for r in range(rounds):
-        V=V+(avg(V)-V)*w[:,None]; V[mid,0]=0; V[rim,1]=y0[rim]
-        if r%3==2: V=hold(V)
-    V=hold(V); V[mid,0]=0; return V
 def finish(V,Q,idx,rows,hems):
     """Raise the waistband and hems like folded cloth, and turn every open edge inward."""
     from sculpt import normals
@@ -82,48 +63,14 @@ def finish(V,Q,idx,rows,hems):
     for leg in rows:
         for r in (-1,-2,-3,-4): lift[leg[r]]=.0014
     V+=N*lift[:,None]; V=list(V); Q=[tuple(q) for q in Q]
-    def turn(loop,dy,flip):
-        prev=list(loop)
-        for inn,up in ((.0007,.0007),(.0022,.0005),(.0026,-.014)):
-            cur=[]
-            for i in loop: n=N[i]*[1,0,1]; n/=np.linalg.norm(n)+1e-9; V.append(V[i]-n*inn+np.array([0,dy*up,0])); cur.append(len(V)-1)
-            for i in range(len(loop)): j=(i+1)%len(loop); q=(prev[i],prev[j],cur[j],cur[i]); Q.append(q if flip else q[::-1])
-            prev=cur
-    turn(idx[0],1,True)
-    for h,s in zip(hems,(1,-1)): turn(h,-1,s<0)
+    turn_edge(V,Q,N,idx[0],1,True)
+    for h,s in zip(hems,(1,-1)): turn_edge(V,Q,N,h,-1,s<0,((.0004,.0005),(.0011,.0003),(.0014,-.0015)))   # a short fold: the leg slopes too much here for a deep one
     return np.array(V),np.array(Q)
-def check(V,Q,v,fq,reg,outer):
-    """Every point of the garment must sit outside the skin, and no skin outside the cloth. Returns mm."""
-    from mathutils.bvhtree import BVHTree; from mathutils import Vector as X
-    bt=BVHTree.FromPolygons(v.tolist(),fq.tolist()); P=np.vstack([V,V[Q].mean(1)]); d=[]
-    for p in P:
-        h=bt.find_nearest(X(p)); d.append((X(p)-h[0]).dot(h[1])*1000)
-    gt=BVHTree.FromPolygons(V.tolist(),Q[:outer].tolist())   # outer cloth only: turned-in hems face the skin on purpose
-    m=(reg!='arm')&(v[:,1]>HEM+.005)&(v[:,1]<WAIST-.005); from sculpt import normals
-    def inside(p):      # crosses the cloth an odd number of times going forwards and going backwards
-        for z in (1,-1):
-            q=X(p)+X((1e-5,1e-5,0)); k=0
-            while (h:=gt.ray_cast(q,X((0,0,z))))[0] is not None: k+=1; q=h[0]+X((0,0,z*1e-5))
-            if k%2==0: return False
-        return True
-    N=normals(v,fq); out=0; bad=[]
-    for p,n in zip(v[m],N[m]):
-        h=gt.find_nearest(X(p))
-        if (X(p)-h[0]).dot(h[1])>.0002 and (X(p)-h[0]).length<.03 and not inside(p): out+=1; bad.append([*p,(X(p)-h[0]).length*1000])
-    if bad: b=np.array(bad); print('skin outside at (x,y,z,mm)',b[:,:4].min(0).round(3),b[:,:4].max(0).round(3))
-    hand=v[reg=='arm']; hd=min(gt.find_nearest(X(p))[3] for p in hand[(hand[:,1]<1.1)][::3])*1000
-    return dict(closest_mm=round(min(d),1),average_mm=round(float(np.mean(d)),1),typical_mm=round(float(np.median(d)),1),widest_mm=round(max(d),1),skin_points_outside=int(out),skin_points_tested=int(m.sum()),hand_gap_mm=round(hd,1))
+GAP=.0032                                    # the cloth never comes closer to the skin than this
 if __name__=='__main__':
-    import sys,os,bpy,render as R
-    v,fq,reg=body(); reg=np.array(reg,dtype='U5'); V,Q,idx,rows,hems=cut(v,reg); outer=len(Q); V=settle(V,Q,v,fq); V,Q=finish(V,Q,idx,rows,hems)
-    print(check(V,Q,v,fq,reg,outer),len(V),'verts')
-    bpy.ops.wm.read_factory_settings(use_empty=True); o=R.to_mesh('Trousers',V,Q.tolist(),0); me=o.data
-    uv=me.uv_layers.new(name='UVMap')                                        # in metres, so any cloth texture keeps its scale
-    for p in me.polygons:
-        n=np.abs(np.array(p.normal)); q=V[list(p.vertices)]; c=0 if q[:,0].mean()>0 else 1
-        cx=np.interp(q[:,1],[.1,.57,.92,1.1],[.155,.128,.105,0])*(1-2*c); a=np.arctan2(q[:,0]-cx,q[:,2]); a=np.where(a-a[0]>np.pi,a-2*np.pi,np.where(a-a[0]<-np.pi,a+2*np.pi,a))
-        for li,aa,y in zip(p.loop_indices,a,q[:,1]): uv.data[li].uv=(aa*.09,y)
-    R.mat(o,(.16,.17,.2),.9); bpy.ops.export_scene.gltf(filepath=os.path.join(HERE,'trousers.glb'),export_animations=False)
-    if len(sys.argv)>1:
-        s,a=R.scene(); R.lights(a); R.mat(R.to_mesh('b',v,fq.tolist(),0)); R.mat(R.to_mesh('p',V,Q.tolist(),0),(.10,.115,.15),.9)
-        for l in('lower','full'): R.render(None,f'{sys.argv[1]}_{l}.png',l,top=1.9)
+    v,fq,reg=body(); V,Q,idx,rows,hems=cut(v,reg); outer=len(Q)
+    V=settle(V,Q,v,fq,GAP,lambda V:.10+.45*np.exp(-((V[:,1]-CROTCH+.015)/.05)**2),mid=True); V,Q=finish(V,Q,idx,rows,hems)
+    print(check(V,Q,v,fq,outer,(reg!='arm')&(v[:,1]>HEM+.005)&(v[:,1]<WAIST-.005)),len(V),'verts')
+    def uv(q):
+        cx=np.interp(q[:,1],[.1,.57,.92,1.1],[.155,.128,.105,0])*(1 if q[:,0].mean()>0 else -1); return np.arctan2(q[:,0]-cx,q[:,2])*.09,q[:,1]
+    export('trousers',V,Q,uv,view=(28,.60,1.16),body=(v,fq))

@@ -22,6 +22,7 @@ VIEWS={'full':[(0,1.0,0,1.0),(38,1.0,0,1.0),(90,1.0,0,1.0),(180,1.0,0,1.0),(215,
  'upper':[(0,1.42,0,.5),(38,1.42,0,.5),(90,1.42,0,.5),(180,1.42,0,.5)],
  'face':[(0,None,0,.17),(35,None,0,.17),(90,None,0,.21)],
  'hand':[(0,'h',.39,.15),(90,'h',.39,.15),(50,'h',.39,.15)],
+ 'feet':[(0,.13,0,.19),(50,.13,0,.19),(90,.13,0,.19),(180,.13,0,.19)],
  'lower':[(0,.5,0,.54),(38,.5,0,.54),(90,.5,0,.54),(180,.5,0,.54)]}
 def render(objs,out,layout='full',H=1.0,W=440,HT=900,top=None):
     s=bpy.context.scene; from PIL import Image
@@ -29,7 +30,7 @@ def render(objs,out,layout='full',H=1.0,W=440,HT=900,top=None):
     bpy.context.view_layer.update(); rig=[o for o in s.objects if o.type=='LIGHT']; base=[o.matrix_world.copy() for o in rig]
     ims=[]
     if layout in('face','hand'): W,HT=700,800
-    if layout in('upper','lower'): W,HT=560,620
+    if layout in('upper','lower','feet'): W,HT=560,620
     s.render.resolution_x,s.render.resolution_y=W,HT
     for i,(az,y,_,half) in enumerate(VIEWS[layout]):
         cx=0; cz=0

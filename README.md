@@ -7,7 +7,7 @@ Live: https://kmad666.github.io/armor-craft/ (every push to `main` deploys)
 - `model/hero.glb`: game model, about 120k triangles. `model/hero.blend`: full-detail sculpt. `model/hero.json`: measurements and joint positions.
 - `index.html`, `room.js`: the viewing room. No build step: `python3 -m http.server` and open it. three.js 0.170 is in `vendor/`.
 - `figure/recipe.py`: proportions, every one a number. `figure/sculpt.py`: muscle definition, drawn as brush strokes. `figure/build.py`: pose.
-- `garments/`: clothing. Each piece is its own `.glb`, modelled in the figure's space so it snaps on at his origin, and listed in `garments.json` with the slot it fills. `trousers.py` cuts the trousers from his measurements and checks no skin pokes through.
+- `garments/`: clothing. Each piece is its own `.glb`, modelled in the figure's space so it snaps on at his origin, and listed in `garments.json` with its slot, colour and thumbnail (one piece per slot). `trousers.py` and `socks.py` cut them from his measurements, check that no skin pokes through and render the thumbnail; shared steps are in `pattern.py`.
 
 ## Rebuild
 

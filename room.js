@@ -87,35 +87,51 @@ function weave() {
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(50, 50); t.anisotropy = 8; return t; // UVs are in metres: 2 cm per tile
 }
 const cloth = weave();
-async function wear(item, button) {
-  if (!item.node) {
-    const g = await new GLTFLoader().loadAsync('garments/' + item.file);
-    item.node = g.scene; item.node.position.y = PLINTH;
-    const mat = new T.MeshPhysicalMaterial({ color: item.color, roughness: 0.95, side: T.DoubleSide, bumpMap: cloth, bumpScale: 0.6, sheen: 0.35, sheenRoughness: 0.7, sheenColor: '#b9b4c4' });
-    item.node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
-  }
-  const on = worn[item.slot] !== item;
-  if (worn[item.slot]) { stand.remove(worn[item.slot].node); worn[item.slot].button.setAttribute('aria-pressed', false); delete worn[item.slot]; }
-  if (on) { worn[item.slot] = item; stand.add(item.node); }
-  button.setAttribute('aria-pressed', on);
+function show(item, on) { item.on = on; item.button.setAttribute('aria-checked', on); }
+async function wear(item) {
+  const on = !item.on;
+  show(item, on);
+  if (on && worn[item.slot]) { stand.remove(worn[item.slot].node); show(worn[item.slot], false); }
+  if (!on) { stand.remove(item.node); delete worn[item.slot]; return; }
+  worn[item.slot] = item;
+  item.node ??= await load(item);
+  if (worn[item.slot] === item) stand.add(item.node); // it may have been taken off while loading
+}
+async function load(item) {
+  const { scene: node } = await new GLTFLoader().loadAsync('garments/' + item.file);
+  node.position.y = PLINTH;
+  const mat = new T.MeshPhysicalMaterial({ color: item.color, roughness: 0.95, side: T.DoubleSide, bumpMap: cloth, bumpScale: 0.6, sheen: 0.35, sheenRoughness: 0.7, sheenColor: '#b9b4c4' });
+  node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
+  return node;
 }
 fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
   for (const item of list) {
-    const b = document.createElement('button'); b.textContent = item.name; b.id = 'wear-' + item.id; b.setAttribute('aria-pressed', false);
-    item.button = b; b.onclick = () => wear(item, b); $('wardrobe').append(b);
-    await wear(item, b);
+    const b = (item.button = document.createElement('button')), img = new Image(), label = document.createElement('span'), name = document.createElement('b'), sw = document.createElement('i');
+    img.src = 'garments/' + item.thumb; img.alt = ''; name.textContent = item.name; sw.className = 'sw';
+    b.id = 'wear-' + item.id; b.setAttribute('role', 'switch'); label.append(name, sw); b.append(img, label);
+    b.onclick = () => wear(item); $('items').append(b);
   }
+  await Promise.all(list.map(wear));
   document.body.dataset.dressed = 1;
 });
+$('fold').onclick = () => {
+  const shut = $('wardrobe').classList.toggle('shut');
+  $('fold').textContent = shut ? (innerWidth > 640 ? 'Show' : 'Wardrobe') : 'Hide'; $('fold').setAttribute('aria-expanded', !shut); resize();
+};
 
 // ---- views
 let fly = null, turning = false;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function go(deg, y = 0.98, d = 4.9 * Math.max(1, 0.66 / camera.aspect)) {
+function go(deg, y = 0.98, d = 4.9 * Math.max(1, 0.72 / camera.aspect)) {
   const a = (deg * Math.PI) / 180;
   fly = { p: new T.Vector3(Math.sin(a) * d, y + 0.15, Math.cos(a) * d), t: new T.Vector3(0, y, 0) };
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() {
+  const w = innerWidth, h = innerHeight, panel = $('wardrobe').classList.contains('shut') ? 0 : $('wardrobe').offsetWidth;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.setViewOffset(w, h, panel / 2, 0, w, h); // keep him centred in the space the wardrobe leaves free
+  camera.updateProjectionMatrix();
+}
 addEventListener('resize', resize); resize();
 go(28); camera.position.copy(fly.p); controls.target.copy(fly.t); fly = null;
 controls.addEventListener('start', () => (fly = null));

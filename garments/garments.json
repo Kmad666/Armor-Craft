@@ -1,10 +1,20 @@
 [
  {
+  "id": "socks",
+  "name": "Socks",
+  "slot": "socks",
+  "layer": 1,
+  "file": "socks.glb",
+  "thumb": "socks.png",
+  "color": "#c4b69c"
+ },
+ {
   "id": "trousers",
   "name": "Trousers",
   "slot": "legs",
-  "layer": 1,
+  "layer": 2,
   "file": "trousers.glb",
+  "thumb": "trousers.png",
   "color": "#4a4b57"
  }
 ]
