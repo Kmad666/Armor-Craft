@@ -1,4 +1,4 @@
-.godot/
-build/
-*.import
-export_credentials.cfg
+__pycache__/
+makehuman/
+*.blend1
+.DS_Store
