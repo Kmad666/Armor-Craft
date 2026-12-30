@@ -1,0 +1,10 @@
+[
+ {
+  "id": "trousers",
+  "name": "Trousers",
+  "slot": "legs",
+  "layer": 1,
+  "file": "trousers.glb",
+  "color": "#4a4b57"
+ }
+]

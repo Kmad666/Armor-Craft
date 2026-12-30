@@ -9,10 +9,12 @@ h1{position:fixed;left:22px;top:16px;margin:0;font:400 30px/1.1 "Iowan Old Style
 nav{position:fixed;left:0;right:0;bottom:18px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:0 8px}
 button{font:500 15px system-ui,sans-serif;min-height:44px;padding:0 13px;border:0;border-radius:3px;background:#f3e9dc;color:#2b2522;cursor:pointer}
 button:hover{background:#fff}button[aria-pressed=true]{background:#d99a4e}button:focus-visible{outline:3px solid #d99a4e;outline-offset:2px}
+#wardrobe{position:fixed;right:16px;top:16px;display:flex;flex-direction:column;gap:6px}
 #msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
 </style></head><body>
 <canvas id="c" tabindex="0" aria-label="Viewing room. Drag to walk round the figure, scroll or pinch to zoom."></canvas>
 <h1>Armor Craft</h1>
+<div id="wardrobe" role="group" aria-label="Wardrobe"></div>
 <nav><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="head">Head</button><button id="spin" aria-pressed="false">Turntable</button></nav>
 <div id="msg" role="status">Loading…</div>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>

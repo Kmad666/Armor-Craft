@@ -78,6 +78,36 @@ new GLTFLoader().load('model/hero.glb', (g) => {
   $('msg').remove(); document.body.dataset.ready = 1;
 }, undefined, () => { $('msg').textContent = 'The figure could not load. Reload the page to try again.'; });
 
+// ---- wardrobe. Every garment is modelled in the figure's own space, so it snaps on at his origin.
+// garments/garments.json lists them; one garment per slot can be worn at a time.
+const worn = {};
+function weave() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const l = 150 + 45 * Math.sin(((x + y) * Math.PI) / 4) + (Math.random() - 0.5) * 50; g.fillStyle = `rgb(${l},${l},${l})`; g.fillRect(x, y, 1, 1); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(50, 50); t.anisotropy = 8; return t; // UVs are in metres: 2 cm per tile
+}
+const cloth = weave();
+async function wear(item, button) {
+  if (!item.node) {
+    const g = await new GLTFLoader().loadAsync('garments/' + item.file);
+    item.node = g.scene; item.node.position.y = PLINTH;
+    const mat = new T.MeshPhysicalMaterial({ color: item.color, roughness: 0.95, side: T.DoubleSide, bumpMap: cloth, bumpScale: 0.6, sheen: 0.35, sheenRoughness: 0.7, sheenColor: '#b9b4c4' });
+    item.node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
+  }
+  const on = worn[item.slot] !== item;
+  if (worn[item.slot]) { stand.remove(worn[item.slot].node); worn[item.slot].button.setAttribute('aria-pressed', false); delete worn[item.slot]; }
+  if (on) { worn[item.slot] = item; stand.add(item.node); }
+  button.setAttribute('aria-pressed', on);
+}
+fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
+  for (const item of list) {
+    const b = document.createElement('button'); b.textContent = item.name; b.id = 'wear-' + item.id; b.setAttribute('aria-pressed', false);
+    item.button = b; b.onclick = () => wear(item, b); $('wardrobe').append(b);
+    await wear(item, b);
+  }
+  document.body.dataset.dressed = 1;
+});
+
 // ---- views
 let fly = null, turning = false;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
