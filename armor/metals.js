@@ -29,8 +29,10 @@ function hammered(seed, blows, size) { // overlapping shallow dimples
 const RECIPES = {
   iron: { name: 'Iron', color: [128, 127, 128], stain: [58, 50, 46], rust: [92, 66, 52], rusty: 0.2, rough: 0.4, seed: 11 },
   bronze: { name: 'Bronze', color: [184, 129, 74], stain: [98, 62, 30], rust: [84, 116, 98], rusty: 0.22, rough: 0.35, seed: 29 },
+  'iron polished': { color: [172, 173, 178], stain: [150, 150, 156], rust: [0, 0, 0], rusty: -9, rough: 0.17, even: 0.12, seed: 41 },
+  'bronze polished': { color: [212, 156, 86], stain: [186, 132, 70], rust: [0, 0, 0], rusty: -9, rough: 0.17, even: 0.12, seed: 43 },
 };
-export const METALS = Object.keys(RECIPES).map((id) => ({ id, name: RECIPES[id].name }));
+export const METALS = ['iron', 'bronze'].map((id) => ({ id, name: RECIPES[id].name }));
 const made = {};
 export const shine = { env: null }; // the room's reflections, set once by room.js
 const soft = {};
@@ -47,8 +49,14 @@ export function metal(id) {
   const crust = (k) => Math.min(1, Math.max(0, (q.rusty - big[k] * fine[k] * 1.55) * 9));       // rust on iron, green on bronze
   return (made[id] = new T.MeshStandardMaterial({
     map: paint(true, (k) => q.color.map((c, i) => { const a = c + (q.stain[i] - c) * worn(k) * 0.75, l = 0.9 + fine[k] * 0.2; return (a + (q.rust[i] - a) * crust(k) * 0.8) * l; })),
-    roughnessMap: paint(false, (k) => [0, 255 * Math.min(1, q.rough + worn(k) * 0.22 + crust(k) * 0.35 + (fine[k] - 0.5) * 0.18), 255 * (1 - crust(k) * 0.75)]),
+    roughnessMap: paint(false, (k) => [0, 255 * Math.min(1, q.rough + (worn(k) * 0.22 + crust(k) * 0.35 + (fine[k] - 0.5) * 0.18) * (q.even ?? 1)), 255 * (1 - crust(k) * 0.75)]),
     bumpMap: paint(false, (k) => { const h = 255 * (dents[k] * 0.86 + fine[k] * 0.14); return [h, h, h]; }),
     bumpScale: 0.8, roughness: 1, metalness: 1, vertexColors: true, envMap: shine.env, envMapIntensity: 0.75,
   }));
+}
+// plate armor, for pieces that move with him: hammered as it left the anvil, or ground smooth and polished
+const plates = {};
+export function finish(id, how) {
+  const k = id + how; if (plates[k]) return plates[k]; const m = metal(how === 'polished' ? id + ' polished' : id).clone(); m.side = T.DoubleSide;
+  if (how === 'polished') { m.bumpScale = 0.22; m.envMapIntensity = 1; } return (plates[k] = m);
 }

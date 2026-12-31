@@ -288,10 +288,11 @@ export const mail = {
     ]],
   ],
   start: { metal: 'iron', ring: 0.01, trim: 0.024, points: 0, sleeve: 0.27, open: 0.15, puff: 0, skirt: 0.36, full: 0.2, fit: 0.25, collar: 0, torso: { pattern: 'plain' }, sleeves: { pattern: 'plain' }, skirt_: { pattern: 'plain' } },
-  belted: null, over: null, ready: tunic.ready, loaded: tunic.loaded, // over: the coat beneath, set by room.js
+  belted: null, over: null, plated: false, ready: tunic.ready, loaded: tunic.loaded, // over: the coat beneath, set by room.js
   create() { const g = new T.Group(); for (const k of PARTS) { const m = new T.Mesh(new T.BufferGeometry(), mailed()); m.name = k; m.castShadow = m.receiveShadow = true; g.add(m); } return g; },
+  held: (p) => (mail.plated ? { ...p, fit: Math.min(p.fit, 0.1) } : p), // plates press it flat
   clear: () => (mail.over ? thick(press(mail.over.params)) : 0) + 0.0065,
-  shape: (p) => JSON.stringify([{ ...p, metal: 0, trim: 0, points: 0 }, mail.belted, mail.clear(), mail.over && press(mail.over.params).full]),
+  shape: (p) => JSON.stringify([{ ...mail.held(p), metal: 0, trim: 0, points: 0 }, mail.belted, mail.clear(), mail.over && press(mail.over.params).full]),
   look(p, node) { for (const m of node.children) m.material.set(p); },
-  update(p, node) { grip = mail.belted; under = mail.clear(); beneath = mail.over ? press(mail.over.params).full : 0; cutCloth(p, node); under = beneath = 0; },
+  update(p, node) { grip = mail.belted; under = mail.clear(); beneath = mail.over ? press(mail.over.params).full : 0; cutCloth(mail.held(p), node); under = beneath = 0; },
 };

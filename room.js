@@ -8,6 +8,7 @@ import { setLayer } from './armor/body.js';
 import { METALS, metal, shine } from './armor/metals.js';
 import { disk } from './armor/disk.js';
 import { COATS, mail, tunic } from './armor/tunic.js';
+import { NIP, PLATES, backplate, breastplate } from './armor/cuirass.js';
 import { TORSO, groups } from './armor/layers.js';
 import { belt, rope } from './armor/belts.js';
 import { around } from './armor/waist.js';
@@ -99,7 +100,7 @@ const arrives = model('packed/hero.glb', new T.MeshStandardMaterial({ color: '#b
 
 // ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
 // Pieces with a seat() are plates that rest on whatever is worn beneath; the rest are clothes that can be adjusted.
-const PIECES = [helmet, ...covers, ...COATS, mail, disk, belt, rope], KEEP = 'armor-craft.';
+const PIECES = [helmet, ...covers, ...COATS, mail, ...PLATES, disk, belt, rope], KEEP = 'armor-craft.';
 shine.env = scene.environment;
 let swatches = false; // the metal swatches need taking
 let editing = null, panel = null, stale = null; // stale: a piece whose settings have just changed
@@ -122,21 +123,29 @@ const garments = () => items.filter((i) => i.on && !i.update && i.node), belted 
 const coat = () => COATS.find((c) => c.on && c.loaded());
 function waist() { // everything a belt goes round
   const list = []; const take = (node, close, skip) => node?.traverse((m) => m.isMesh && m.name !== skip && list.push({ geometry: m.geometry, close }));
-  take(figure, true); for (const i of garments()) take(i.node, true); for (const c of [coat(), mail.on && mail]) if (c?.node) for (const m of c.node.children) if (m.name === 'torso' || m.name === 'skirt') take(m, false); return around(list);
+  take(figure, true); for (const i of garments()) take(i.node, true); for (const c of [coat(), mail.on && mail]) if (c?.node) for (const m of c.node.children) if (m.name === 'torso' || m.name === 'skirt') take(m, false);
+  for (const q of PLATES) if (q.on && q.node) take(q.node, false); return around(list);
 }
+function beneath() { // everything a plate has to clear: the outermost clothes on his torso, or his skin
+  const list = [], c = [coat(), mail.on && mail].filter((q) => q?.node?.userData.key); for (const q of c) for (const m of q.node.children) if (m.name !== 'sleeves' && m.geometry.attributes.position) list.push({ geometry: m.geometry, arms: false });
+  for (const n of [figure, ...garments().map((i) => i.node)]) n?.traverse((m) => m.isMesh && list.push({ geometry: m.geometry, arms: true })); return list;
+}
+const dressedIn = () => garments().map((i) => i.id).join() + (coat() ? coat().id + coat().node?.userData.key : '') + (mail.on && mail.loaded() ? mail.node?.userData.key : '');
 function make(p, around = '') { // around: what it has to fit
   p.node ??= p.create(); const key = p.shape(p.params) + around, changed = p.node.userData.key !== key;
-  if (changed) { p.update(p.params, p.node, p.wraps && waist()); p.node.userData.key = key; }
+  if (changed) { p.update(p.params, p.node, p.wraps ? waist() : p.plate && beneath()); p.node.userData.key = key; }
   p.look(p.params, p.node); if (!p.seat && !p.head) pliable(p.node); return changed;
 }
 function refit() {
   if (held) return; reshape(build.params); const shift = headShift();
   const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic') || has('doublet') || has('mail'), has('shirt'), has('trousers') || has('socks'));
   const b = PIECES.find((p) => p.wraps && p.on), t = coat();
-  const rings = mail.on && mail.loaded(); for (const c of COATS) { c.belted = c === t && b ? b.grip(b.params) : null; c.pressed = c === t && rings ? (mail.params.collar > 0.004 ? 2 : 1) : 0; } if (t) make(t);
-  mail.belted = rings && b ? b.grip(b.params) : null; mail.over = (rings && t) || null; if (rings) make(mail);
+  const rings = mail.on && mail.loaded(), steel = breastplate.on, grip = steel ? NIP : b ? b.grip(b.params) : null;
+  for (const c of COATS) { c.belted = c === t ? grip : null; c.pressed = c === t && (rings || steel) ? (rings && mail.params.collar > 0.004 ? 2 : 1) : 0; } if (t) make(t);
+  mail.belted = rings ? grip : null; mail.plated = !!steel; breastplate.backed = !!backplate.on; mail.over = (rings && t) || null; if (rings) make(mail);
   for (const m of tucked) m.geometry.setDrawRange(0, (t && t.params.sleeve > 0.13) || (rings && mail.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
-  if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? t.id + t.node.userData.key : '') + (rings ? mail.node.userData.key : ''));
+  const all = dressedIn(); if (figure) for (const p of PLATES) if (p.on) make(p, all);
+  if (figure && b) make(b, all + PLATES.map((p) => (p.on ? p.node.userData.key : '')).join());
   for (const p of PIECES) if (p.head && p.on && figure) { make(p, p.needs && helmet.shape(helmet.params)); if (p.swing) p.swing(p.params, p.node); p.node.position.set(...shift); }
   for (const p of PIECES) if (!p.seat && !p.head) setLayer(p.id, p.on && p.node?.userData.key ? p.node : null, p.node?.userData.key);
   for (const i of items) if (!i.update && i.node) setLayer(i.id, i.on ? i.node : null);
@@ -174,7 +183,7 @@ function stopEditing() {
   if (!editing) return;
   const b = editing.adjust; editing = panel = null; document.body.classList.remove('editing'); $('editor').hidden = true; resize(); go(28); b.focus();
 }
-const closeUp = () => (editing.head ? go(32, PLINTH + rise(1.8), 1.3 * Math.max(1, 0.8 / camera.aspect)) : editing.seat ? go(24, PLINTH + rise(editing.params.y), 1.75 * Math.max(1, 0.8 / camera.aspect)) : editing.wraps ? go(18, PLINTH + rise(editing.params.y) - 0.06, 2.3 * Math.max(1, 0.8 / camera.aspect)) : go(24));
+const closeUp = () => (editing.head ? go(32, PLINTH + rise(1.8), 1.3 * Math.max(1, 0.8 / camera.aspect)) : editing.seat ? go(24, PLINTH + rise(editing.params.y), 1.75 * Math.max(1, 0.8 / camera.aspect)) : editing.plate ? go(editing === backplate ? 165 : 28, PLINTH + rise(1.33), 1.9 * Math.max(1, 0.8 / camera.aspect)) : editing.wraps ? go(18, PLINTH + rise(editing.params.y) - 0.06, 2.3 * Math.max(1, 0.8 / camera.aspect)) : go(24));
 addEventListener('keydown', (e) => e.key === 'Escape' && !$('looks').open && stopEditing());
 
 // thumbnails are photographs of the real piece, taken in a corner of the canvas just before a frame is drawn
@@ -199,9 +208,9 @@ function pose(piece, material) { // a stand-in that shares the piece's shape, so
 const pictured = new Map(); // the settings each thumbnail was taken with
 function takePhotos() { // one at a time, and only of what has changed
   for (const p of PIECES) {
-    if (!p.pic || (p.ready && !p.loaded()) || ((p.wraps || p.head) && !figure)) continue;
+    if (!p.pic || (p.ready && !p.loaded()) || ((p.wraps || p.head || p.plate) && !figure)) continue;
     const key = JSON.stringify(p.params) + (p.on && p.node ? p.node.userData.key : ''); if (pictured.get(p) === key) continue;
-    if (!p.on) make(p, p.needs && helmet.shape(helmet.params)); photograph(pose(p), p.pic); pictured.set(p, key); if (p === editing && p.seat) swatches = true; return true;
+    if (!p.on) make(p, p.plate ? dressedIn() : p.needs && helmet.shape(helmet.params)); photograph(pose(p), p.pic); pictured.set(p, key); if (p === editing && p.seat) swatches = true; return true;
   }
   if (built() && figure) for (const b of BUILDS) if (b.pic && !b.taken) { b.taken = true; reshape(b.set); photograph(figure.clone(), b.pic, true); reshape(build.params); return true; }
   if (swatches && panel && disk.node) { swatches = false; for (const m of METALS) if (panel.swatches[m.id]) photograph(pose(editing, metal(m.id)), panel.swatches[m.id]); return true; }
