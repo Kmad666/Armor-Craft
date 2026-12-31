@@ -7,6 +7,7 @@ import { addSurface } from './armor/body.js';
 import { METALS, metal } from './armor/metals.js';
 import { disk } from './armor/disk.js';
 import { openEditor } from './armor/editor.js';
+import { looksDialog } from './looks.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -95,10 +96,8 @@ function forge(p) {
   p.node.geometry.dispose(); p.node.geometry = p.build(p.params); p.node.material = metal(p.params.metal, scene.environment);
   p.seat(p.params, p.node); photos = true;
 }
-function changed() {
-  forge(editing);
-  try { localStorage.setItem(KEEP + editing.id, JSON.stringify(editing.params)); } catch {}
-}
+const remember = (key, v) => { try { localStorage.setItem(KEEP + key, JSON.stringify(v)); } catch {} };
+function changed() { forge(editing); remember(editing.id, editing.params); }
 const armour = new T.Group(); armour.position.y = PLINTH; stand.add(armour);
 function edit(piece) {
   if (editing === piece) return;
@@ -112,7 +111,7 @@ function stopEditing() {
   const b = editing.adjust; editing = panel = null; document.body.classList.remove('editing'); $('editor').hidden = true; resize(); go(28); b.focus();
 }
 const closeUp = () => go(24, PLINTH + editing.params.y, 1.75 * Math.max(1, 0.8 / camera.aspect));
-addEventListener('keydown', (e) => e.key === 'Escape' && stopEditing());
+addEventListener('keydown', (e) => e.key === 'Escape' && !$('looks').open && stopEditing());
 
 // thumbnails are photographs of the real piece, taken in a corner of the canvas just before a frame is drawn
 const studio = new T.Scene(), lens = new T.PerspectiveCamera(20, 1, 0.01, 5), sitter = new T.Mesh();
@@ -166,7 +165,7 @@ function weave() {
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(50, 50); t.anisotropy = 8; return t; // UVs are in metres: 2 cm per tile
 }
 const cloth = weave();
-function show(item, on) { item.on = on; item.button.setAttribute('aria-checked', on); }
+function show(item, on) { item.on = on; item.button.setAttribute('aria-checked', on); tally(); }
 async function wear(item) {
   const on = !item.on;
   show(item, on);
@@ -183,32 +182,72 @@ async function load(item) {
   node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
   surface(node); return node;
 }
-function card(item) {
-  const box = document.createElement('div'), b = (item.button = document.createElement('button')), label = document.createElement('span'), name = document.createElement('b'), sw = document.createElement('i');
-  const pic = item.build ? (item.pic = Object.assign(document.createElement('canvas'), { width: 152, height: 152 })) : Object.assign(new Image(), { src: 'garments/' + item.thumb, alt: '' });
-  pic.className = 'pic'; name.textContent = item.name; sw.className = 'sw'; box.className = 'card'; b.className = 'wear';
-  b.id = 'wear-' + item.id; b.setAttribute('role', 'switch'); label.append(name, sw); b.append(pic, label); b.onclick = () => wear(item); box.append(b);
-  if (item.build) box.append((item.adjust = Object.assign(document.createElement('button'), { className: 'adjust', id: 'adjust-' + item.id, textContent: 'Adjust', onclick: () => edit(item) })));
-  return box;
+// the menu: one section per part of the body, each with a fixed number of rows waiting to be filled
+const SECTIONS = [['chest', 'Chest'], ['leggings', 'Leggings'], ['boots', 'Boots'], ['misc', 'Misc']], ROWS = 4;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const items = [], counts = {};
+function row(item) {
+  const pic = item.build ? (item.pic = el('canvas', { width: 152, height: 152 })) : el('img', { src: 'garments/' + item.thumb, alt: '' }); pic.className = 'pic';
+  item.button = el('button', { className: 'wear', id: 'wear-' + item.id, onclick: () => wear(item) }, pic, el('b', { textContent: item.name }), el('i', { className: 'sw' }));
+  item.button.setAttribute('role', 'switch'); item.button.setAttribute('aria-checked', false);
+  const li = el('li', { className: 'slot' }, item.button);
+  if (item.build) li.append((item.adjust = el('button', { className: 'adjust', id: 'adjust-' + item.id, textContent: 'Adjust', ariaLabel: 'Adjust ' + item.name, onclick: () => edit(item) })));
+  return li;
 }
-function shelf(title, list) { const h = document.createElement('h3'); h.textContent = title; $('items').append(h, ...list.map(card)); return Promise.all(list.map(wear)); }
-shelf('Armor', PIECES);
-fetch('garments/garments.json').then((r) => r.json()).then((list) => shelf('Clothing', list)).then(() => (document.body.dataset.dressed = 1));
+function shelves() {
+  for (const [id, title] of SECTIONS) {
+    const mine = items.filter((i) => i.section === id), rows = el('ul', { className: 'rows', id: 'rows-' + id }, ...mine.map(row));
+    for (let n = mine.length; n < ROWS; n++) rows.append(el('li', { className: 'slot empty', textContent: 'Empty' }));
+    const b = el('button', { id: 'section-' + id, onclick: () => b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true') }, title, (counts[id] = el('small')));
+    b.setAttribute('aria-expanded', true); b.setAttribute('aria-controls', rows.id);
+    $('items').append(el('div', { className: 'section' }, el('h3', {}, b), rows));
+  }
+}
+function tally() { for (const [id] of SECTIONS) { const n = items.filter((i) => i.section === id && i.on).length; counts[id].textContent = n ? n + ' worn' : ''; } if (document.body.dataset.dressed) remember('worn', wearing()); }
+const wearing = () => items.filter((i) => i.on).map((i) => i.id);
+const dress = (ids) => Promise.all(items.filter((i) => !!i.on !== ids.includes(i.id)).sort((a, b) => !!b.on - !!a.on).map(wear)); // take things off first, then put things on
+
+// ---- saved looks
+const portrait = new T.PerspectiveCamera(24, 0.75, 0.05, 60); portrait.position.set(1.75, 1.35, 4.8); portrait.lookAt(0, 1.05, 0);
+function photo() {
+  const out = el('canvas', { width: 240, height: 320 }), k = 1 / renderer.getPixelRatio(), turned = stand.rotation.y;
+  stand.rotation.y = 0; renderer.setScissorTest(true); renderer.setViewport(0, 0, 240 * k, 320 * k); renderer.setScissor(0, 0, 240 * k, 320 * k); renderer.render(scene, portrait);
+  out.getContext('2d').drawImage(canvas, 0, canvas.height - 320, 240, 320, 0, 0, 240, 320);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); stand.rotation.y = turned; renderer.render(scene, camera);
+  return out.toDataURL('image/jpeg', 0.85);
+}
+const openLooks = looksDialog($('looks'), {
+  capture: () => ({ worn: wearing(), pieces: Object.fromEntries(PIECES.map((p) => [p.id, { ...p.params }])), photo: photo() }),
+  apply: async (look) => {
+    stopEditing();
+    for (const p of PIECES) { Object.assign(p.params, p.start, look.pieces[p.id]); remember(p.id, p.params); if (p.node) forge(p); }
+    await dress(look.worn);
+  },
+});
+$('save').onclick = () => openLooks(false); $('load').onclick = () => openLooks(true);
+
+fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
+  items.push(...list, ...PIECES); shelves(); resize(); if (room < 1) go(28);
+  let last = null; try { last = JSON.parse(localStorage.getItem(KEEP + 'worn')); } catch {}
+  await dress(Array.isArray(last) ? last : items.map((i) => i.id)); document.body.dataset.dressed = 1;
+});
 $('fold').onclick = () => {
   const shut = $('wardrobe').classList.toggle('shut');
-  $('fold').textContent = shut ? (innerWidth > 640 ? 'Show' : 'Wardrobe') : 'Hide'; $('fold').setAttribute('aria-expanded', !shut); resize();
+  $('fold').textContent = shut ? 'Show' : 'Hide'; $('fold').setAttribute('aria-expanded', !shut); resize(); if (room < 1) go(28);
 };
 
 // ---- views
-let fly = null, turning = false;
+let fly = null, turning = false, room = 1; // room: the share of the screen's height left above the menu
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function go(deg, y = 0.98, d = 4.9 * Math.max(1, 0.72 / camera.aspect)) {
+function go(deg, y = 0.98, d = 4.9 * Math.max(1 / (room - (room < 1 ? 0.07 : 0)), 0.72 / camera.aspect)) {
   const a = (deg * Math.PI) / 180;
   fly = { p: new T.Vector3(Math.sin(a) * d, y + 0.15, Math.cos(a) * d), t: new T.Vector3(0, y, 0) };
 }
 function resize() {
-  const w = innerWidth, h = innerHeight, phone = w <= 640, ed = editing ? $('editor') : null;
-  const right = $('wardrobe').classList.contains('shut') ? 0 : $('wardrobe').offsetWidth, left = ed && !phone ? ed.offsetWidth : 0, below = ed && phone ? ed.offsetHeight : 0;
+  const w = innerWidth, h = innerHeight, phone = matchMedia('(max-width: 760px)').matches, menu = $('wardrobe'), ed = editing ? $('editor') : null;
+  const right = phone || menu.classList.contains('shut') ? 0 : menu.offsetWidth, left = ed && !phone ? ed.offsetWidth : 0, below = phone ? (ed ?? menu).offsetHeight : 0;
+  document.body.style.setProperty('--below', below + 'px');
+  room = 1 - below / h;
   renderer.setSize(w, h, false); camera.aspect = w / h; photos = true;
   camera.setViewOffset(w, h, (right - left) / 2, below / 2, w, h); // keep him centred in the space the menus leave free
   camera.updateProjectionMatrix();

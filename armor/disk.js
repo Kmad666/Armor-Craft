@@ -5,7 +5,7 @@ import { TILE } from './metals.js';
 
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, mm = (v) => `${(v * 1000).toFixed(1)} mm`, pct = (v) => `${Math.round(v * 100)}%`;
 export const disk = {
-  id: 'disk', name: 'Disk', slot: 'chest', group: 'Armor',
+  id: 'disk', name: 'Disk', slot: 'chest', section: 'misc',
   controls: [
     ['Shape', [
       { key: 'size', name: 'Size', min: 0.08, max: 0.28, step: 0.002, show: cm },

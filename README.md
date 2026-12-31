@@ -11,7 +11,8 @@ What every step builds towards:
 Live: https://kmad666.github.io/armor-craft/ (every push to `main` deploys)
 
 - `model/hero.glb`: game model, about 120k triangles. `model/hero.blend`: full-detail sculpt. `model/hero.json`: measurements and joint positions.
-- `index.html`, `room.js`: the viewing room. No build step: `python3 -m http.server` and open it. three.js 0.170 is in `vendor/`.
+- `index.html`, `room.js`: the viewing room. No build step: `python3 -m http.server` and open it. three.js 0.170 is in `vendor/`. The wardrobe has a section per part of the body (`SECTIONS` in `room.js`) with four rows each; a piece's `section` says where it goes.
+- `looks.js`: save and load. Looks are named and kept in the player's browser.
 - `figure/recipe.py`: proportions, every one a number. `figure/sculpt.py`: muscle definition, drawn as brush strokes. `figure/build.py`: pose.
 - `garments/`: clothing. Each piece is its own `.glb`, modelled in the figure's space so it snaps on at his origin, and listed in `garments.json` with its slot, colour and thumbnail (one piece per slot). `trousers.py`, `socks.py` and `shirt.py` cut them from his measurements, check that no skin pokes through and render the thumbnail; shared steps are in `pattern.py`.
 - `armor/`: armor, made in the browser from numbers so it can be adjusted live. `disk.js` is one piece: its controls, starting values, shape and how it rests on the body. `metals.js` paints iron and bronze, `body.js` maps the dressed chest so plates never cut into it, and `editor.js` builds the Adjust menu from a piece's list of controls.
