@@ -12,7 +12,7 @@ export const range = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n, 
 export class Solid { // everything made of one material
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; }
   // rows of points; closed: each row is a ring whose last point repeats its first; loop: the last row repeats the first
-  grid(rows, { closed = true, loop = false, uv = () => [0, 0], shade = () => 1, out } = {}) {
+  grid(rows, { closed = true, loop = false, uv = () => [0, 0], shade = () => 1, out, inward } = {}) {
     const H = rows.length, W = rows[0].length, first = this.pos.length / 3, N = new Float32Array(H * W * 3); let sign = 0;
     for (let k = 0; k < H; k++) {
       const row = rows[k], a = rows[loop ? (k + 1) % (H - 1) : Math.min(H - 1, k + 1)], b = rows[loop ? (k + H - 2) % (H - 1) : Math.max(0, k - 1)], tip = rows[k < H / 2 ? Math.min(H - 1, k + 1) : Math.max(0, k - 1)]; let mx = 0, my = 0, mz = 0;
@@ -26,7 +26,7 @@ export class Solid { // everything made of one material
         if (out) sign += nx * out[0] + ny * out[1] + nz * out[2]; else { const dx = p[0] - mx, dy = p[1] - my, dz = p[2] - mz; sign += (nx * dx + ny * dy + nz * dz) / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1); }
       }
     }
-    const s = sign < 0 ? -1 : 1, { pos, nor, col, idx } = this;
+    const s = sign < 0 !== !!inward ? -1 : 1, { pos, nor, col, idx } = this;
     for (let k = 0, q = 0; k < H; k++) for (let j = 0; j < W; j++, q += 3) { const p = rows[k][j], t = uv(k, j, p), c = shade(k, j); pos.push(p[0], p[1], p[2]); nor.push(N[q] * s, N[q + 1] * s, N[q + 2] * s); this.uv.push(t[0], t[1]); col.push(c, c, c); }
     for (let k = 0; k < H - 1; k++) for (let j = 0; j < W - 1; j++) { const a = first + k * W + j, b = a + W; if (s > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
     return this;
@@ -66,5 +66,5 @@ export function strap(solid, F, half, thick, { loop = false, shade, metric } = {
   if (!loop) for (const k of [0, n]) { const f = F[k], t = unit(add(F[k ? n : 1].o, F[k ? n - 1 : 0].o, -1)); solid.grid([rows[k], rows[k].map(() => add(f.o, f.z, thick / 2))], { out: t.map((v) => (k ? v : -v)), uv: () => [S[k] / 0.2, 0.5] }); }
 }
 export function dome(solid, at, r, high, { sides = 16, scale = 0.16 } = {}) { // a stud: at(x, y, z) turns local points into place
-  solid.grid(range(6, (t) => { const a = (t * Math.PI) / 2; return range(sides, (q) => at(Math.cos(q * TAU) * r * Math.cos(a), Math.sin(q * TAU) * r * Math.cos(a), high * Math.sin(a))); }), { uv: (k, j) => [(j / sides) * 0.2, k * 0.01 + r / scale], shade: (k) => (k ? 1 : 0.5) });
+  solid.grid(range(6, (t) => { const a = (t * Math.PI) / 2; return range(sides, (q) => at(Math.cos(q * TAU) * r * Math.cos(a), Math.sin(q * TAU) * r * Math.cos(a), high * Math.sin(a))); }), { uv: (k, j) => [(j / sides) * 0.2, k * 0.01 + r / scale], shade: (k) => (k ? 1 : 0.65) });
 }

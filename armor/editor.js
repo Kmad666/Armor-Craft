@@ -4,7 +4,7 @@ import { DYES, PATTERNS, paint } from './wool.js';
 import { BAGS } from './bags.js';
 import { place } from './belts.js';
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-export function openEditor(panel, piece, { change, close }) {
+export function openEditor(panel, piece, { change, close, glide }) {
   const p = piece.params, rows = [], swatches = {};
   const body = make('div', { className: 'body' });
   if (p.metal) {
@@ -20,11 +20,12 @@ export function openEditor(panel, piece, { change, close }) {
   for (const [title, list] of piece.controls) {
     const group = make('div', { className: 'group' }); body.append(make('h3', { textContent: title }), group);
     for (const c of list) {
+      if (c.type === 'moves') { group.append(make('div', { className: 'wide' }, make('div', { className: 'parts', role: 'group', ariaLabel: c.name }, ...c.from.map(([id, name, to]) => make('button', { id: `${c.key}-${id}`, onclick: () => glide(c.key, to) }, name))))); continue; }
       if (c.type) { group.append(make('div', { className: 'wide' }, make('h4', { textContent: c.name }), (c.type === 'dye' ? swatchRow : picker)(c.key, title + ' ' + c.name.toLowerCase(), c.from, () => p, rows, change))); continue; }
       const out = make('output'), input = make('input', { type: 'range', min: c.min, max: c.max, step: c.step, id: 'set-' + c.key });
       const put = () => { input.value = p[c.key]; out.textContent = c.show(p[c.key]); input.setAttribute('aria-valuetext', out.textContent); };
       input.oninput = () => { let v = +input.value; if (c.snap && Math.abs(v) < c.snap) v = 0; p[c.key] = v; out.textContent = c.show(v); input.setAttribute('aria-valuetext', out.textContent); change(); };
-      input.onchange = put; rows.push(put);
+      input.onchange = put; rows.push(put); if (c.flip) input.style.direction = 'rtl'; // longer to the right
       group.append(make('label', { className: 'row' }, make('span', { textContent: c.name }), out, input));
     }
   }
