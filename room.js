@@ -81,7 +81,8 @@ spot(-3.4, 2.6, -2.4, '#cfd8e6', 9, false);
 // ---- models. They are stored packed small; unpack them into plain points in the figure's own space.
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function model(file, material) {
-  const { scene: node } = await loader.loadAsync(file); node.updateMatrixWorld(true);
+  const unpacks = MeshoptDecoder.supported && (await MeshoptDecoder.ready.then(() => true, () => false)); // some hosts forbid the unpacker: use the full-size originals there
+  const { scene: node } = await loader.loadAsync(unpacks ? file : file.replace('packed/hero', 'model/hero').replace('packed/', 'garments/')); node.updateMatrixWorld(true);
   const out = new T.Group(); out.position.y = PLINTH;
   node.traverse((m) => {
     if (!m.isMesh) return; const g = m.geometry, plain = (a, n) => { const v = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) v[i * n + k] = a.getComponent(i, k); return new T.BufferAttribute(v, n); };
