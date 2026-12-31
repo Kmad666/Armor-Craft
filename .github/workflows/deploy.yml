@@ -10,7 +10,7 @@ jobs:
     environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir _site && cp -r index.html room.js looks.js armor vendor _site/ && mkdir _site/model && cp model/hero.glb _site/model/ && mkdir _site/garments && cp garments/*.glb garments/*.png garments/*.json _site/garments/
+      - run: mkdir _site && cp -r index.html room.js looks.js armor vendor packed _site/ && mkdir _site/garments && cp garments/garments.json garments/tunic.json _site/garments/
       - uses: actions/upload-pages-artifact@v3
       - id: d
         uses: actions/deploy-pages@v4

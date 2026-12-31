@@ -24,7 +24,9 @@ export const disk = {
   ],
   start: { metal: 'iron', size: 0.16, width: 1, outline: 0, dome: 0.016, boss: 0.01, rim: 0.003, thick: 0.002, x: 0, y: 1.39, turn: 0 },
   create: () => Object.assign(new T.Mesh(), { castShadow: true, receiveShadow: true }),
-  update(p, node) { node.geometry.dispose(); node.geometry = build(p); node.material = metal(p.metal); seat(p, node); },
+  shape: (p) => JSON.stringify({ ...p, metal: 0, x: 0, y: 0, turn: 0 }),
+  update(p, node) { node.geometry.dispose(); node.geometry = build(p); },
+  look(p, node) { node.material = metal(p.metal); },
   seat,
 };
 

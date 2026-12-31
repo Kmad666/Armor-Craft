@@ -13,19 +13,22 @@ export class Solid { // everything made of one material
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; }
   // rows of points; closed: each row is a ring whose last point repeats its first; loop: the last row repeats the first
   grid(rows, { closed = true, loop = false, uv = () => [0, 0], shade = () => 1, out } = {}) {
-    const H = rows.length, W = rows[0].length, first = this.pos.length / 3, N = []; let sign = 0;
-    const j0 = (j, d) => (closed ? (j + d + W - 1) % (W - 1) : Math.min(W - 1, Math.max(0, j + d))), k0 = (k, d) => (loop ? (k + d + H - 1) % (H - 1) : Math.min(H - 1, Math.max(0, k + d)));
+    const H = rows.length, W = rows[0].length, first = this.pos.length / 3, N = new Float32Array(H * W * 3); let sign = 0;
     for (let k = 0; k < H; k++) {
-      const mid = out ? null : rows[k].reduce((s, p) => add(s, p, 1 / W), [0, 0, 0]);
+      const row = rows[k], a = rows[loop ? (k + 1) % (H - 1) : Math.min(H - 1, k + 1)], b = rows[loop ? (k + H - 2) % (H - 1) : Math.max(0, k - 1)], tip = rows[k < H / 2 ? Math.min(H - 1, k + 1) : Math.max(0, k - 1)]; let mx = 0, my = 0, mz = 0;
+      if (!out) { for (const p of row) { mx += p[0]; my += p[1]; mz += p[2]; } mx /= W; my /= W; mz /= W; }
       for (let j = 0; j < W; j++) {
-        let k1 = k, n = [0, 0, 0]; const across = () => add(rows[k1][j0(j, 1)], rows[k1][j0(j, -1)], -1); let t = across();
-        if (Math.hypot(...t) < 1e-7) { k1 = k < H / 2 ? k0(k, 1) : k0(k, -1); t = across(); } // the tip of a cap
-        n = unit(cross(t, add(rows[k0(k, 1)][j], rows[k0(k, -1)][j], -1))); N.push(n); sign += out ? dot(n, out) : dot(n, unit(add(rows[k][j], mid, -1)));
+        const j1 = closed ? (j + 1) % (W - 1) : Math.min(W - 1, j + 1), j2 = closed ? (j + W - 2) % (W - 1) : Math.max(0, j - 1), p = row[j];
+        let tx = row[j1][0] - row[j2][0], ty = row[j1][1] - row[j2][1], tz = row[j1][2] - row[j2][2];
+        if (tx * tx + ty * ty + tz * tz < 1e-14) { tx = tip[j1][0] - tip[j2][0]; ty = tip[j1][1] - tip[j2][1]; tz = tip[j1][2] - tip[j2][2]; } // the tip of a cap
+        const sx = a[j][0] - b[j][0], sy = a[j][1] - b[j][1], sz = a[j][2] - b[j][2]; let nx = ty * sz - tz * sy, ny = tz * sx - tx * sz, nz = tx * sy - ty * sx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
+        const q = (k * W + j) * 3; N[q] = nx; N[q + 1] = ny; N[q + 2] = nz;
+        if (out) sign += nx * out[0] + ny * out[1] + nz * out[2]; else { const dx = p[0] - mx, dy = p[1] - my, dz = p[2] - mz; sign += (nx * dx + ny * dy + nz * dz) / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1); }
       }
     }
-    const s = sign < 0 ? -1 : 1;
-    rows.forEach((row, k) => row.forEach((p, j) => { const n = N[k * W + j]; this.pos.push(...p); this.nor.push(n[0] * s, n[1] * s, n[2] * s); this.uv.push(...uv(k, j, p)); const c = shade(k, j); this.col.push(c, c, c); }));
-    for (let k = 0; k < H - 1; k++) for (let j = 0; j < W - 1; j++) { const a = first + k * W + j, b = a + W; if (s > 0) this.idx.push(a, a + 1, b, a + 1, b + 1, b); else this.idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const s = sign < 0 ? -1 : 1, { pos, nor, col, idx } = this;
+    for (let k = 0, q = 0; k < H; k++) for (let j = 0; j < W; j++, q += 3) { const p = rows[k][j], t = uv(k, j, p), c = shade(k, j); pos.push(p[0], p[1], p[2]); nor.push(N[q] * s, N[q + 1] * s, N[q + 2] * s); this.uv.push(t[0], t[1]); col.push(c, c, c); }
+    for (let k = 0; k < H - 1; k++) for (let j = 0; j < W - 1; j++) { const a = first + k * W + j, b = a + W; if (s > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
     return this;
   }
   geometry() {

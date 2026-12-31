@@ -4,8 +4,10 @@ import bpy, json, numpy as np; from pattern import *; from sculpt import normals
 GAP=.0014; HEM=1.03                      # GAP stays inside the trousers' 3.2 mm; the hem ends under their waistband
 J=json.load(open(os.path.join(HERE,'..','model','hero.json')))['joints']
 W=np.array(J['wrist.L']); FORE=W-np.array(J['elbow.L']); FORE/=np.linalg.norm(FORE)
-def collar(p):                           # height of the neckline all round: low in front, high beside the neck
-    t=np.arctan2(p[:,0],p[:,2]-.026); return 1.632-.019*np.cos(t)-.023*np.cos(2*t)
+def neckline(p,grow=0):                  # metres of cloth between p and the neck opening, which is round: where an egg shape at the base of the neck meets the body
+    q=(p-[0,1.64,.03])/(np.array([.09,.104,.068])+grow); return np.minimum((np.linalg.norm(q,axis=1)-1)*.085,1.665-p[:,1]-np.maximum(0,p[:,2]-.04))
+def outward(V,Q,ring,grow=0):            # at the neck edge: the way out of the cloth, along its own surface
+    g=(V[ring]-[0,1.64,.03])/(np.array([.09,.104,.068])+grow)**2; n=normals(V,Q)[ring]; g-=n*(g*n).sum(1)[:,None]; return g/np.linalg.norm(g,axis=1)[:,None]
 def coarser(fq):                         # undo the figure's last subdivision: every four small quads -> one
     out=[]
     for g in fq.reshape(-1,16,4).tolist():                                                  # 16 small quads per original one
@@ -36,6 +38,10 @@ def trim(v,q,f):                         # keep the part of the surface where f>
             Q.append(tuple(poly[:4]))
             if len(poly)==5: Q.append((poly[0],poly[3],poly[4],poly[4]))
     Q=np.array(Q); use,inv=np.unique(Q,return_inverse=True); return np.array(V)[use],inv.reshape(Q.shape)
+def whole(V,Q):                          # the largest connected piece, without scraps
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    a,b=Q.ravel(),np.roll(Q,1,axis=1).ravel(); _,c=connected_components(coo_matrix((np.ones(len(a)),(a,b)),shape=(len(V),)*2),directed=False)
+    Q=Q[c[Q[:,0]]==np.bincount(c).argmax()]; use,inv=np.unique(Q,return_inverse=True); return V[use],inv.reshape(Q.shape)
 def loops(Q):                            # the open edges, each as an ordered ring following the cloth
     D={(a,b) for q in Q.tolist() for a,b in zip(q,q[1:]+q[:1]) if a!=b}; nxt={a:b for a,b in D if (b,a) not in D}; out=[]
     while nxt:
@@ -54,11 +60,13 @@ def even(V,rings):                       # take the wobble out of each open edge
     return V
 if __name__=='__main__':
     v,fq,reg=body(); arm=reg=='arm'; side=np.sign(v[:,0]); mir=np.c_[abs(v[:,0]),v[:,1:]]
-    f=np.where(arm,-((mir-W)@FORE+.006),np.minimum(v[:,1]-HEM,collar(v)-v[:,1]))
-    V,Q=trim(v,coarser(fq),f); rings=loops(Q); print(len(V),'verts; open edges',[len(r) for r in rings])
+    f=np.where(arm,-((mir-W)@FORE+.006),np.minimum(v[:,1]-HEM,neckline(v)))
+    V,Q=whole(*trim(v,coarser(fq),f)); rings=loops(Q); print(len(V),'verts; open edges',[len(r) for r in rings])
     def fit(V,weight,rounds):
         wrist=(abs(V[:,0])>.25)&(V[:,1]<1.2); axis=np.tile([0.,1,0],(len(V),1)); axis[wrist]=FORE*np.c_[np.sign(V[wrist,0]),np.ones((wrist.sum(),2))]
-        near=np.minimum(np.where(abs(V[:,0])<.13,np.maximum(collar(V)-V[:,1],0)/.05,9),np.where(wrist,9,np.maximum(V[:,1]-1.13,0)/.04))   # snug at the neck and under the waistband
+        for r in rings:
+            if V[r][:,1].mean()>1.5: axis[r]=outward(V,Q,r)
+        near=np.minimum(np.where(abs(V[:,0])<.13,np.maximum(neckline(V),0)/.05,9),np.where(wrist,9,np.maximum(V[:,1]-1.13,0)/.04))   # snug at the neck and under the waistband
         return settle(V,Q,v,fq,GAP,lambda V:np.full(len(V),weight),rounds=rounds,axis=axis,most=GAP+.0004+np.clip(near,0,1)**2*.03),axis,wrist
     V,_,_=fit(V,.6,180); V=even(V,rings); V,Q=finer(V,Q); rings=loops(Q); V,axis,wrist=fit(V,.5,45)
     V=even(even(V,rings),rings); V,axis,wrist=fit(V,.35,6); V=even(V,rings)

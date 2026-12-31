@@ -1,12 +1,12 @@
 // Bags that hang from a belt, and the ring where a scabbard or a bundle of arrows will hang.
-import { TAU, add, dome, even, mix, range, smooth, step, strap, tube } from './shapes.js';
+import { TAU, add, dome, even, mix, range, smooth, step, strap, tube, unit } from './shapes.js';
 import { lean } from './waist.js';
 
 export const BAGS = [['none', 'None'], ['pouch', 'Pouch'], ['purse', 'Drawstring']];
 // Local space for a hanging thing: x along the belt, y up, z away from the body, from the middle of the belt's outer face.
 export function spot(wrap, band, a, out, depth) {
-  const f = band.frame(a, out), y0 = band.yc(a), r0 = Math.hypot(f.o[0], f.o[2] - 0.028), t = lean(wrap, a, y0 - band.half, r0, depth), c = Math.cos(t), s = Math.sin(t);
-  const side = [Math.cos(a), 0, -Math.sin(a)], n = [Math.sin(a), 0, Math.cos(a)], up = [-n[0] * s, c, -n[2] * s], z = [n[0] * c, s, n[2] * c], low = -band.half; // it hinges at the belt's lower edge
+  const f = band.frame(a, out), n = unit([f.z[0], 0, f.z[2]]), side = [n[2], 0, -n[0]], t = lean(wrap, a, add(f.o, f.x, -band.half), n, depth), c = Math.cos(t), s = Math.sin(t); // n: square to the hip, not to his middle
+  const up = [-n[0] * s, c, -n[2] * s], z = [n[0] * c, s, n[2] * c], low = -band.half; // it hinges at the belt's lower edge
   return (x, y, q) => { if (y > low) return add(add(add(f.o, f.t, x), f.x, y), f.z, q); const o = add(f.o, f.x, low); return add(add(add(o, side, x), up, y - low), z, q); };
 }
 // a loop of leather over the belt: half wide, going from depth back to front

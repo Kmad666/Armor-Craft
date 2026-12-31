@@ -19,11 +19,13 @@ const RING = ['Ring for a scabbard or arrows', [turnTo('ring', 'Position')]];
 const bags = (first) => [first, { style: 'none', color: '#573520', size: 1, at: 125 }, { style: 'none', color: '#7d4a28', size: 1, at: 45 }];
 const nothing = () => new T.BufferGeometry();
 function node(list) { const g = new T.Group(); for (const [name, material] of list) { const m = new T.Mesh(nothing(), material ?? new T.MeshStandardMaterial()); m.name = name; m.castShadow = m.receiveShadow = true; g.add(m); } const h = new T.Object3D(); h.name = 'anchor'; g.add(h); return g; }
-function fill(group, name, solid, material) { const m = group.getObjectByName(name); m.geometry.dispose(); m.geometry = solid.geometry(); m.visible = solid.idx.length > 0; if (material) m.material = material; return m; }
+function fill(group, name, solid) { const m = group.getObjectByName(name); m.geometry.dispose(); m.geometry = solid.geometry(); m.visible = solid.idx.length > 0; }
 function carry(p, group, wrap, b, thick, kit, tied) { // bags and the ring
-  p.bags.forEach((q, i) => { const own = { ...kit, hide: new Solid() }; if (q.style !== 'none') bag(own, wrap, b, thick, q); fill(group, 'bag' + i, own.hide).material.color.set(q.color); });
+  p.bags.forEach((q, i) => { const own = { ...kit, hide: new Solid() }; if (q.style !== 'none') bag(own, wrap, b, thick, q); fill(group, 'bag' + i, own.hide); });
   const f = anchor(kit, wrap, b, thick, p.ring, tied), h = group.getObjectByName('anchor'); h.position.set(...f.o); h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...['x', 'y', 'z'].map((k) => new T.Vector3(...f[k]))));
 }
+const shape = (p) => JSON.stringify({ ...p, metal: 0, color: 0, bags: p.bags.map((b) => (b.style === 'none' ? 0 : [b.style, b.size, b.at])) });
+function look(p, group, dyes) { for (const k in dyes) group.getObjectByName(k).material.color.set(dyes[k]); p.bags.forEach((b, i) => group.getObjectByName('bag' + i).material.color.set(b.color)); group.getObjectByName('metal').material = metal(p.metal); }
 const BAGS3 = () => [0, 1, 2].map((i) => ['bag' + i, leather()]);
 
 export const belt = {
@@ -36,6 +38,7 @@ export const belt = {
   start: { metal: 'bronze', color: '#573520', width: 0.042, tail: 0.24, studs: 0, buckle: 'square', size: 1, turn: 0, y: 1.112, tilt: 0, tight: 0.7, ring: 58, bags: bags({ style: 'pouch', color: '#7d4a28', size: 1, at: -62 }) },
   grip: (p) => ({ y: p.y, tilt: p.tilt, h: p.width, tight: p.tight }),
   create: () => node([['strap', leather(true)], ['loops', leather()], ['string', cord()], ['metal', null], ['holes', new T.MeshStandardMaterial({ color: '#0d0907', roughness: 1 })], ...BAGS3()]),
+  shape, look: (p, group) => look(p, group, { strap: p.color, loops: p.color, string: '#8a6a44' }),
   update(p, group, wrap) {
     const TH = 0.0036, b = band(wrap, belt.grip(p)), main = new Solid(), kit = { hide: new Solid(), metal: new Solid(), string: new Solid() }, holes = new Solid(), a0 = (p.turn * Math.PI) / 180, half = p.width / 2, r = Math.hypot(...[0, 2].map((k, i) => b.place(a0, 0)[k] - (i ? 0.028 : 0)));
     const arc = (from, to, out) => range(Math.max(8, Math.round(Math.abs(to - from) * 32)), (t) => b.frame(mix(from, to, t), out)), flat = (F) => F.map((f) => ({ o: f.o, x: f.x, z: f.z }));
@@ -68,7 +71,7 @@ export const belt = {
     for (let i = 1; i <= 4; i++) { const h = b.frame(a0 + da(BL + 0.014 + i * 0.022), 0.0006 + TH); dome(holes, (x, y, z) => add(add(add(h.o, h.t, x), h.x, y), h.z, z + 0.0001), 0.0022, 0.0002, { sides: 12 }); }
     for (let i = 0; i < p.studs; i++) { const d = da(BL + 0.12), a = a0 + d + ((i + 0.5) / p.studs) * (TAU - 2 * d + 0), h = b.frame(a, 0.0006 + TH); dome(kit.metal, (x, y, z) => add(add(add(h.o, h.t, x), h.x, y), h.z, z), Math.min(0.007, half * 0.36), 0.0035, { sides: 14 }); }
     carry(p, group, wrap, b, TH + 0.0006, kit, false);
-    fill(group, 'strap', main).material.color.set(p.color); fill(group, 'loops', kit.hide).material.color.set(p.color); fill(group, 'string', kit.string).material.color.set('#8a6a44'); fill(group, 'metal', kit.metal, metal(p.metal)); fill(group, 'holes', holes);
+    fill(group, 'strap', main); fill(group, 'loops', kit.hide); fill(group, 'string', kit.string); fill(group, 'metal', kit.metal); fill(group, 'holes', holes);
   },
 };
 
@@ -82,6 +85,7 @@ export const rope = {
   start: { metal: 'iron', color: '#b0935f', thick: 0.013, turns: 2, turn: 0, tail: 0.34, y: 1.112, tilt: 0, tight: 0.75, ring: 58, bags: bags({ style: 'purse', color: '#573520', size: 1, at: -62 }) },
   grip: (p) => ({ y: p.y, tilt: p.tilt, h: p.thick * p.turns * 0.96, tight: p.tight }),
   create: () => node([['rope', cord()], ['loops', leather()], ['string', cord()], ['metal', null], ...BAGS3()]),
+  shape, look: (p, group) => look(p, group, { rope: p.color, loops: '#573520', string: p.color }),
   update(p, group, wrap) {
     const d = p.thick, g = rope.grip(p), b = band(wrap, g), a0 = (p.turn * Math.PI) / 180, lay = new Solid(), kit = { hide: new Solid(), metal: new Solid(), string: new Solid() }, low = -1 + 1 / p.turns, row = (i) => low + (2 * i) / p.turns; // where each turn lies across the band
     const r0 = Math.hypot(b.place(a0, low)[0], b.place(a0, low)[2] - 0.028), f = b.frame(a0, d / 2), O = b.place(a0, low, d / 2), K = (x, y, z) => add(add(add(O, f.t, x * d), f.x, y * d), f.z, z * d), gap = (3.4 * d) / r0;
@@ -92,17 +96,18 @@ export const rope = {
     const A = [[-2.6, -0.1, 0.12], ...first(1, Math.PI), [1.85, -0.8, Z + 0.85], [1.35, -1.15, Z + 1.1], [0.6, -1.3, Z + 1.2], [-0.1, -1.65, Z + 1.1], [-0.55, -2.25, Z + 0.7]], B = [[2.6, 0.1, 0.12], ...first(-1, TAU), [-1.9, 0.05, Z + 1.15], [-1.65, -0.65, Z + 1.35], [-1.0, -1.15, Z + 0.7], [-0.1, -1.5, Z + 0.1], [0.55, -2.25, Z + 0.35]];
     const drop = (m, long) => { const s = K(m * 0.9, -3.3, 0.55), a = Math.atan2(s[0], s[2] - 0.028), q = hang(wrap, a, s[1], Math.hypot(s[0], s[2] - 0.028), long, d * 0.55); return q.filter((_, i) => i % 4 === 0 || i === q.length - 1).map((o, i) => { const w = 0.006 * Math.sin(i * 1.1 + (m > 0 ? 0 : 2)) * Math.min(1, i / 3); return add(o, f.t, m * 0.0022 * i + w); }); };
     const ends = [[...A.map((q) => K(...q)), ...drop(-1, p.tail)], [...B.map((q) => K(...q)), ...drop(1, p.tail * 0.86)]], round = loop(a0 + gap, a0 + TAU - gap, low).filter((_, i) => i % 5 === 0);
-    const path = even(smooth([...ends[1].slice().reverse(), ...round, ...ends[0]], 10), d * 0.2); twist(lay, path, d, false);
+    const path = even(smooth([...ends[1].slice().reverse(), ...round, ...ends[0]], 10), d * 0.24); twist(lay, path, d, false);
     for (const e of ends) tassel(lay, e[e.length - 1], add(e[e.length - 1], e[e.length - 2], -1), d);
     carry(p, group, wrap, b, d, kit, true);
-    fill(group, 'rope', lay).material.color.set(p.color); fill(group, 'loops', kit.hide).material.color.set('#573520'); fill(group, 'string', kit.string).material.color.set(p.color); fill(group, 'metal', kit.metal, metal(p.metal));
+    fill(group, 'rope', lay); fill(group, 'loops', kit.hide); fill(group, 'string', kit.string); fill(group, 'metal', kit.metal);
   },
 };
 function twist(solid, path, d, loop) { // three strands laid round each other
-  if (loop) path[path.length - 1] = path[0]; const pts = loop ? [...even(path, d * 0.2)] : path; if (loop) pts[pts.length - 1] = pts[0];
-  const F = frames(pts, [0, 1, 0], loop), gap = d * 0.2, turns = loop ? Math.round(((pts.length - 1) * gap) / (d * 3)) : ((pts.length - 1) * gap) / (d * 3), S = 8, rs = d * 0.262, off = d * 0.262;
-  for (let k = 0; k < 3; k++) solid.grid(F.map((f, i) => { const q = (i / (F.length - 1)) * turns * TAU + (k * TAU) / 3, c = Math.cos(q), s = Math.sin(q), o = add(add(f.o, f.x, c * off), f.z, s * off), u = add(f.x.map((v) => v * c), f.z, s), w = add(f.x.map((v) => -v * s), f.z, c); return range(S, (t) => add(add(o, u, Math.cos(t * TAU) * rs), w, Math.sin(t * TAU) * rs)); }),
-    { loop, uv: (i, j) => [(j / S) * 1, (i * gap) / (d * 1.6)], shade: (i, j) => 0.45 + 0.55 * step(-0.55, 0.35, Math.cos((j / S) * TAU)) });
+  if (loop) path[path.length - 1] = path[0]; const pts = loop ? [...even(path, d * 0.24)] : path; if (loop) pts[pts.length - 1] = pts[0];
+  const F = frames(pts, [0, 1, 0], loop), gap = d * 0.24, turns = loop ? Math.round(((pts.length - 1) * gap) / (d * 3)) : ((pts.length - 1) * gap) / (d * 3), S = 8, rs = d * 0.2462, off = d * 0.2462;
+  const cs = range(S, (t) => [Math.cos(t * TAU) * rs, Math.sin(t * TAU) * rs]), dark = cs.map(([c]) => 0.45 + 0.55 * step(-0.55, 0.35, c / rs));
+  for (let k = 0; k < 3; k++) solid.grid(F.map(({ o, x, z }, i) => { const q = (i / (F.length - 1)) * turns * TAU + (k * TAU) / 3, c = Math.cos(q), s = Math.sin(q); return cs.map(([m, n]) => { const p = c * (off + m) - s * n, r = s * (off + m) + c * n; return [o[0] + x[0] * p + z[0] * r, o[1] + x[1] * p + z[1] * r, o[2] + x[2] * p + z[2] * r]; }); }),
+    { loop, uv: (i, j) => [j / S, (i * gap) / (d * 1.6)], shade: (i, j) => dark[j] });
 }
 function tassel(solid, o, way, d) { // whipped with thread, then frayed out
   const l = Math.hypot(...way) || 1, t = way.map((v) => v / l), [f] = frames([o, add(o, t, 0.01)], [1, 0, 0]), J = 54, L = d * 3.4;
