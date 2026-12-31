@@ -29,6 +29,7 @@ export const tunic = {
     skirt: 0.55, full: 0.45, sleeve: 0.56, puff: 0.45, open: 0, fit: 0.3, scale: 0.08,
     torso: { color: '#46627f', pattern: 'plain', second: '#cbbd9d' }, sleeves: { color: '#b98f38', pattern: 'plain', second: '#5e4634' }, skirt_: { color: '#46627f', pattern: 'plain', second: '#b98f38' },
   },
+  grip: null, // set by room.js while a belt is worn: { y, tilt, h, tight }
   dyeKey: (part) => (part === 'skirt' ? 'skirt_' : part), // 'skirt' is its length
   ready: async () => { D ??= unpack(await (await fetch('garments/tunic.json')).json()); },
   create() { const g = new T.Group(); for (const part of PARTS) { const m = new T.Mesh(new T.BufferGeometry(), woolen()); m.name = part; m.castShadow = m.receiveShadow = true; g.add(m); } return g; },
@@ -71,6 +72,12 @@ function outline(o, y, t) {
   const up = o.y[0] > o.y[1], k = Math.min(o.y.length - 1.001, Math.max(0, (up ? o.y[0] - y : y - o.y[0]) / Math.abs(o.y[1] - o.y[0]))), i = k | 0, f = k - i, a = (((t / TAU) % 1) + 1) % 1 * o.n, j = a | 0, g = a - j, q = (j + 1) % o.n, r = o.r, n = o.n;
   return mix(mix(r[i * n + j], r[i * n + q], g), mix(r[(i + 1) * n + j], r[(i + 1) * n + q], g), f);
 }
+// a belt draws the cloth in towards the body, and lets it go again just above and below
+function drawn(y, a, r) {
+  const g = tunic.grip; if (!g) return r;
+  const off = Math.abs(y - g.y - g.tilt * Math.sin(a)) - g.h / 2, w = 1 - step(0.002, 0.06, off), lim = outline(D.skirt, y, a) + 0.0045;
+  return r > lim ? mix(r, lim + (r - lim) * (1 - 0.85 * g.tight), w) : r;
+}
 const LIP = [[0.0012, 0.0022], [-0.0018, 0.0036], [-0.0052, 0.0022], [-0.0062, -0.02]]; // a thick turned edge: [out, along]
 
 function torso(p, joins) {
@@ -82,6 +89,7 @@ function torso(p, joins) {
     for (let k = 0; k < 3; k++) base[i * 3 + k] = t.pos[i * 3 + k] + t.normal[i * 3 + k] * Math.max(out, -0.001);
     base[i * 3 + 1] -= drop;
     if (y < 1.18) { const rho = Math.hypot(base[i * 3], base[i * 3 + 2] - 0.028), m = Math.max(1, mix(1, (outline(D.skirt, y, a) + 0.0045) / rho, 1 - step(1.125, 1.18, y))); base[i * 3] *= m; base[i * 3 + 2] = 0.028 + (base[i * 3 + 2] - 0.028) * m; } // clear of the waistband beneath
+    if (tunic.grip && y < 1.32) { const px = base[i * 3], pz = base[i * 3 + 2] - 0.028, rho = Math.hypot(px, pz), m = drawn(base[i * 3 + 1], a, rho) / rho; base[i * 3] = px * m; base[i * 3 + 2] = 0.028 + pz * m; }
   }
   const N = normals(base, t.idx), pos = [], nor = [], uv = [], uv1 = [], idx = [...t.tri], s = p.scale, halves = p.torso.pattern === 'halves';
   const put = (x, y, z, nx, ny, nz, u, v) => { pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u / WEAVE, v / WEAVE); if (halves) uv1.push(0.5 + x, 0); else uv1.push(u / s + 0.5, v / s); return pos.length / 3 - 1; };
@@ -115,11 +123,11 @@ const FOLDS = 17, foldy = (a) => FOLDS * a + 1.5 * Math.sin(2 * a + 0.6) + 0.9 *
 function skirt(p, joins) {
   const A = 324, hem = WAIST - p.skirt, K = Math.max(10, Math.round(p.skirt / 0.016)), top = WAIST + 0.006, pos = [], uv = [], uv1 = [], idx = [], s = p.scale, halves = p.skirt_.pattern === 'halves';
   const reps = Math.max(1, Math.round((TAU * (0.2 + p.full * 0.09)) / s)), tiles = Math.round((TAU * 0.27) / WEAVE), W = A + 1;
-  const at = Array.from({ length: W }, (_, i) => { const a = (i / A) * TAU, f = foldy(a), k = Math.round(f / TAU); return { a, c: Math.cos(f), late: 0.12 + 0.3 * Math.abs(Math.sin(k * 2.4)), big: 0.7 + 0.45 * Math.abs(Math.sin(k * 1.7 + 1)), seam: joins.waist(a) - 0.0045 }; });
+  const at = Array.from({ length: W }, (_, i) => { const a = (i / A) * TAU, f = foldy(a), k = Math.round(f / TAU) % FOLDS; return { a, c: Math.cos(f), late: 0.12 + 0.3 * Math.abs(Math.sin(k * 2.4)), big: 0.7 + 0.45 * Math.abs(Math.sin(k * 1.7 + 1)), seam: joins.waist(a) - 0.0045 }; });
   const point = (i, y, out) => {
     const { a, c, late, big, seam } = at[i], d = Math.max(0, WAIST - y), deep = p.full * (0.005 + 0.056 * step(late * 0.4, late + 0.75, d)) + 0.0035 * step(0, 0.3, d);
     const fold = (0.5 + 0.5 * c) ** 1.35 * deep * big * 1.6 * step(0, 0.05, d), pinch = Math.cos(a * 46 + 2 * Math.sin(a * 7)) * 0.0024 * p.full * step(0, 0.02, d) * (1 - step(0.04, 0.2, d));
-    const r = Math.max(mix(seam, spread(p, y, a) + fold + pinch + 0.001, step(0, 0.05, d)), outline(D.skirt, y, a)) + out; return [Math.sin(a) * r, y, 0.028 + Math.cos(a) * r];
+    const r = drawn(y, a, Math.max(mix(seam, spread(p, y, a) + fold + pinch + 0.001, step(0, 0.05, d)), outline(D.skirt, y, a))) + out; return [Math.sin(a) * r, y, 0.028 + Math.cos(a) * r];
   };
   const row = (y, out, v) => { for (let i = 0; i < W; i++) { const q = point(i, y, out); pos.push(...q); uv.push((i / A) * tiles, v / WEAVE); if (halves) uv1.push(0.5 + q[0], 0); else uv1.push((i / A) * reps + 0.5, v / s); } };
   for (let k = 0; k <= K; k++) { const y = mix(top, hem, k / K); row(y, 0, y); }

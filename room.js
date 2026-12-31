@@ -7,6 +7,8 @@ import { addSurface, setLayer } from './armor/body.js';
 import { METALS, metal, shine } from './armor/metals.js';
 import { disk } from './armor/disk.js';
 import { tunic } from './armor/tunic.js';
+import { belt, rope } from './armor/belts.js';
+import { around } from './armor/waist.js';
 import { openEditor } from './armor/editor.js';
 import { looksDialog } from './looks.js';
 
@@ -80,23 +82,38 @@ new GLTFLoader().load('model/hero.glb', (g) => {
     m.material = new T.MeshStandardMaterial({ color: '#b3a79b', roughness: 0.62 });
     m.castShadow = m.receiveShadow = true;
   });
-  g.scene.position.y = PLINTH; stand.add(g.scene); surface(g.scene);
+  g.scene.position.y = PLINTH; stand.add(g.scene); figure = g.scene; surface(g.scene);
   $('msg').remove(); document.body.dataset.ready = 1;
 }, undefined, () => { $('msg').textContent = 'The figure could not load. Reload the page to try again.'; });
 
 // ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
 // Pieces with a seat() are plates that rest on whatever is worn beneath; the rest are clothes that can be adjusted.
-const PIECES = [tunic, disk], PLATES = PIECES.filter((p) => p.seat), KEEP = 'armor-craft.';
+const PIECES = [tunic, disk, belt, rope], PLATES = PIECES.filter((p) => p.seat), KEEP = 'armor-craft.';
 shine.env = scene.environment;
 const reseat = () => { for (const p of PLATES) if (p.node) p.seat(p.params, p.node); };
-const surface = (node) => { addSurface(node); reseat(); };
+const surface = (node) => { addSurface(node); refit(); };
 let editing = null, panel = null, photos = true, stale = null; // photos: thumbnails need retaking. stale: a piece whose settings have just changed
 for (const p of PIECES) {
   p.params = structuredClone(p.start);
   try { Object.assign(p.params, JSON.parse(localStorage.getItem(KEEP + p.id))); } catch {}
 }
-function forge(p) { p.node ??= p.create(); p.update(p.params, p.node); layer(p); photos = true; }
-function layer(p) { if (!p.seat) { setLayer(p.id, p.on ? p.node : null); reseat(); } }
+function forge(p) {
+  p.node ??= p.create(); if (p.wraps) { if (p.on) refit(); else p.update(p.params, p.node, waist()); } else { p.update(p.params, p.node); layer(p); } photos = true;
+}
+function layer(p) { if (!p.seat) { setLayer(p.id, p.on ? p.node : null); refit(); } }
+// What is worn changes how the rest sits: a belt draws the tunic in, then goes round everything, then plates rest on top.
+let figure = null, gripped = 'null';
+function waist() {
+  const list = []; const take = (node, close, skip) => node?.traverse((m) => m.isMesh && m.name !== skip && list.push({ geometry: m.geometry, close }));
+  take(figure, true); for (const i of items) if (i.on && !i.update) take(i.node, true); if (tunic.on) take(tunic.node, false, 'sleeves'); return around(list);
+}
+function refit() {
+  const b = PIECES.find((p) => p.wraps && p.on && p.node), grip = b ? b.grip(b.params) : null, key = JSON.stringify(grip);
+  if (key !== gripped) { gripped = key; tunic.grip = grip; if (tunic.node) { tunic.update(tunic.params, tunic.node); setLayer(tunic.id, tunic.on ? tunic.node : null); photos = true; } }
+  if (b && figure) { b.update(b.params, b.node, waist()); photos = true; }
+  for (const p of PIECES) if (p.wraps) setLayer(p.id, p === b ? p.node : null);
+  reseat();
+}
 const remember = (key, v) => { try { localStorage.setItem(KEEP + key, JSON.stringify(v)); } catch {} };
 function changed() { stale = editing; remember(editing.id, editing.params); }
 const armour = new T.Group(), clothes = new T.Group(); armour.position.y = clothes.position.y = PLINTH; stand.add(armour, clothes);
@@ -111,22 +128,23 @@ function stopEditing() {
   if (!editing) return;
   const b = editing.adjust; editing = panel = null; document.body.classList.remove('editing'); $('editor').hidden = true; resize(); go(28); b.focus();
 }
-const closeUp = () => (editing.seat ? go(24, PLINTH + editing.params.y, 1.75 * Math.max(1, 0.8 / camera.aspect)) : go(24));
+const closeUp = () => (editing.seat ? go(24, PLINTH + editing.params.y, 1.75 * Math.max(1, 0.8 / camera.aspect)) : editing.wraps ? go(18, PLINTH + editing.params.y - 0.06, 2.3 * Math.max(1, 0.8 / camera.aspect)) : go(24));
 addEventListener('keydown', (e) => e.key === 'Escape' && !$('looks').open && stopEditing());
 
 // thumbnails are photographs of the real piece, taken in a corner of the canvas just before a frame is drawn
 const studio = new T.Scene(), lens = new T.PerspectiveCamera(20, 1, 0.01, 20), chair = new T.Group(), sitter = new T.Mesh();
 { const l = new T.DirectionalLight('#fff4e4', 4); l.position.set(-1, 1.6, 1.4); studio.add(chair, l); studio.background = new T.Color('#8a7867'); }
 function photograph(object, into) {
-  chair.clear(); chair.add(object); chair.rotation.set(0, 0, 0); object.position.set(0, 0, 0); object.updateMatrixWorld(true);
-  const box = new T.Box3().setFromObject(object), s = box.getSize(new T.Vector3()); box.getCenter(object.position).negate(); chair.rotation.set(object.isMesh ? -0.25 : 0.06, -0.5, 0);
-  lens.position.z = (Math.max(s.x, s.y) * (object.isMesh ? 0.62 : 0.54)) / Math.tan(0.1745) + s.z / 2;
+  chair.clear(); chair.add(object); chair.rotation.set(0, 0, 0); object.position.set(0, 0, 0); chair.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(object), s = box.getSize(new T.Vector3()); box.getCenter(object.position).negate(); chair.rotation.set(object.isMesh ? -0.25 : s.y < s.x ? 0.42 : 0.06, -0.5, 0);
+  lens.position.z = (Math.max(s.x, s.y) * (object.isMesh ? 0.62 : s.y < s.x ? 0.58 : 0.54)) / Math.tan(0.1745) + s.z / 2;
   const px = into.width / renderer.getPixelRatio();
   renderer.setScissorTest(true); renderer.setViewport(0, 0, px, px); renderer.setScissor(0, 0, px, px); renderer.render(studio, lens);
   into.getContext('2d').drawImage(canvas, 0, canvas.height - into.height, into.width, into.height, 0, 0, into.width, into.height);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
 function pose(piece, material) { // a stand-in that shares the piece's shape, so the real one stays where it is
+  if (material && !piece.node.isMesh) piece = disk; // a swatch of the metal
   if (piece.node.isMesh) { sitter.geometry = piece.node.geometry; sitter.material = material ?? piece.node.material; return sitter; }
   return piece.node.clone();
 }
@@ -141,7 +159,9 @@ const ray = new T.Raycaster(), finger = new T.Vector2(); let drag = null, press 
 function touched(e, all) {
   finger.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(finger, camera);
   const hit = ray.intersectObjects(armour.children, false)[0]; // only the armour: testing the whole figure on every move is slow
-  if (!hit) return all && tunic.on && ray.intersectObject(tunic.node, true)[0] ? { piece: tunic } : undefined;
+  if (!hit) { // clothes: only looked at on a click
+    let m = all && ray.intersectObjects(clothes.children, true)[0]?.object; while (m && m.parent !== clothes) m = m.parent; return m ? { piece: PIECES.find((p) => p.node === m) } : undefined;
+  }
   if (ray.ray.direction.dot(new T.Vector3(0, 0, 1).transformDirection(hit.object.matrixWorld)) > 0) return; // seen from behind, he is in the way
   return { piece: PIECES.find((p) => p.node === hit.object), at: stand.worldToLocal(hit.point.clone()) };
 }
@@ -176,11 +196,12 @@ async function wear(item) {
   const on = !item.on;
   show(item, on);
   if (on && worn[item.slot]) { worn[item.slot].node?.removeFromParent(); show(worn[item.slot], false); }
-  if (!on) { if (editing === item) stopEditing(); item.node?.removeFromParent(); delete worn[item.slot]; if (item.update && item.node) layer(item); return; }
+  if (!on) { if (editing === item) stopEditing(); item.node?.removeFromParent(); delete worn[item.slot]; if (item.wraps || !item.update) refit(); else if (item.node) layer(item); return; }
   worn[item.slot] = item;
   if (item.ready) await item.ready();
   if (item.update) forge(item); else item.node ??= await load(item);
   if (worn[item.slot] === item) (!item.update ? stand : item.seat ? armour : clothes).add(item.node); // it may have been taken off while loading
+  if (!item.update || item.wraps) refit();
 }
 async function load(item) {
   const { scene: node } = await new GLTFLoader().loadAsync('garments/' + item.file);
@@ -257,7 +278,8 @@ fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
   items.push(...list, ...PIECES); shelves(); resize(); if (room < 1) go(28);
   let last = null, seen = null; try { last = JSON.parse(localStorage.getItem(KEEP + 'worn')); seen = JSON.parse(localStorage.getItem(KEEP + 'seen')); } catch {}
   seen ??= ['socks', 'shirt', 'trousers', 'disk']; const all = items.map((i) => i.id);
-  await dress(Array.isArray(last) ? [...last, ...all.filter((id) => !seen.includes(id))] : all); // a piece he has never seen goes on, so new work shows
+  await dress(Array.isArray(last) ? [...last, ...items.filter((i) => !seen.includes(i.id) && !i.spare).map((i) => i.id)] : items.filter((i) => !i.spare).map((i) => i.id)); // a piece he has never seen goes on, so new work shows
+  for (const p of PIECES) if (!p.node) { await p.ready?.(); p.node ??= p.create(); p.wraps ? p.update(p.params, p.node, waist()) : p.update(p.params, p.node); } photos = true; // so that everything has its picture
   remember('seen', all); document.body.dataset.dressed = 1; remember('worn', wearing());
 });
 $('fold').onclick = () => {
