@@ -4,7 +4,7 @@ const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.cr
 const read = () => { try { const l = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(l) ? l : []; } catch { return []; } };
 const write = (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); return true; } catch { return false; } };
 
-export function looksDialog(dialog, { capture, apply }) {
+export function looksDialog(dialog, { capture, apply, standard }) {
   const name = make('input', { id: 'look-name', maxLength: 40, autocomplete: 'off', required: true }), save = make('button', { type: 'submit', id: 'look-save' });
   const list = make('div', { id: 'look-list' }), say = make('p', { className: 'say' }); say.setAttribute('role', 'status');
   const same = (l) => l.find((x) => x.name.toLowerCase() === name.value.trim().toLowerCase());
@@ -29,6 +29,7 @@ export function looksDialog(dialog, { capture, apply }) {
         say.replaceChildren(`Deleted “${look.name}”. `, undo); undo.focus();
       } }))));
     if (!l.length) list.append(make('p', { textContent: 'Nothing saved yet. Name this look and press Save.' }));
+    list.append(make('article', { className: 'built' }, make('div', {}, make('b', { textContent: 'Full set' }), make('small', { textContent: 'Every layer on, all settings back to standard' })), make('button', { className: 'load', id: 'load-standard', textContent: 'Load', ariaLabel: 'Load the full set with standard settings', onclick: () => { apply(standard()); dialog.close(); } })));
   }
   dialog.append(make('header', {}, make('h2', { textContent: 'Saved looks', id: 'looks-title' }), make('button', { textContent: 'Close', id: 'looks-close', onclick: () => dialog.close() })), form, say, list);
   dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());

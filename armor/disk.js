@@ -2,12 +2,13 @@
 import * as T from 'three';
 import { near } from './body.js';
 import { bend } from './build.js';
-import { TILE, metal } from './metals.js';
+import { TILE, SURFACE, finish } from './metals.js';
 
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, mm = (v) => `${(v * 1000).toFixed(1)} mm`, pct = (v) => `${Math.round(v * 100)}%`;
 export const disk = {
   id: 'disk', name: 'Disk', slot: 'chest', section: 'misc',
   controls: [
+    SURFACE,
     ['Shape', [
       { key: 'size', name: 'Size', min: 0.08, max: 0.28, step: 0.002, show: cm },
       { key: 'width', name: 'Width', min: 0.6, max: 1.5, step: 0.01, show: pct },
@@ -23,11 +24,11 @@ export const disk = {
       { key: 'turn', name: 'Turn', min: -90, max: 90, step: 1, snap: 3, show: (v) => `${v}°` },
     ]],
   ],
-  start: { metal: 'iron', size: 0.16, width: 1, outline: 0, dome: 0.016, boss: 0.01, rim: 0.003, thick: 0.002, x: 0, y: 1.39, turn: 0 },
+  start: { metal: 'iron', finish: 'polished', size: 0.16, width: 1, outline: 0, dome: 0.016, boss: 0.01, rim: 0.003, thick: 0.002, x: 0, y: 1.39, turn: 0 },
   create: () => Object.assign(new T.Mesh(), { castShadow: true, receiveShadow: true }),
-  shape: (p) => JSON.stringify({ ...p, metal: 0, x: 0, y: 0, turn: 0 }),
+  shape: (p) => JSON.stringify({ ...p, metal: 0, finish: 0, x: 0, y: 0, turn: 0 }),
   update(p, node) { node.geometry.dispose(); node.geometry = build(p); },
-  look(p, node) { node.material = metal(p.metal); },
+  look(p, node) { node.material = finish(p.metal, p.finish, true); },
   seat,
 };
 

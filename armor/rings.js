@@ -37,7 +37,7 @@ export function mailed() { // .set(p): metal, edge of the other metal, pointed e
       .replace('#include <map_fragment>', `float fromEdge = vEdge.y - mailEdge.y * abs(fract(vEdge.x) * 2.0 - 1.0); if (fromEdge < 0.0) discard;
   #include <map_fragment>
   { vec2 k = vMapUv * 1.7; float worn = 0.5 + 0.25 * (sin(k.x * 0.9 + 2.0 * sin(k.y * 0.37)) + sin(k.y * 0.71 + 1.7 * sin(k.x * 0.53 + 1.0)));
-    diffuseColor.rgb *= mix(mailTone, mailTrim, step(fromEdge, mailEdge.x)) * mix(0.78, 1.12, worn); diffuseColor.a = 1.0; }`);
+    diffuseColor.rgb *= mix(mailTone, mailTrim, step(fromEdge, mailEdge.x)) * mix(0.78, 1.12, worn); diffuseColor.rgb *= clamp(1.0 + vEdge.x, 0.03, 1.0); diffuseColor.a = 1.0; }`);
   };
   return m;
 }

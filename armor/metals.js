@@ -55,8 +55,9 @@ export function metal(id) {
   }));
 }
 // plate armor, for pieces that move with him: hammered as it left the anvil, or ground smooth and polished
+export const SURFACE = ['Finish', [{ key: 'finish', name: 'Surface', type: 'pick', from: [['polished', 'Polished'], ['hammered', 'Hammered']] }]];
 const plates = {};
-export function finish(id, how) {
-  const k = id + how; if (plates[k]) return plates[k]; const m = metal(how === 'polished' ? id + ' polished' : id).clone(); m.side = T.DoubleSide;
+export function finish(id, how, rigid = false) { // rigid: for pieces placed on him whole, like a helmet
+  const k = id + how + rigid; if (plates[k]) return plates[k]; const m = metal(how === 'polished' ? id + ' polished' : id).clone(); m.side = T.DoubleSide;
   if (how === 'polished') { m.bumpScale = 0.22; m.envMapIntensity = 1; } return (plates[k] = m);
 }

@@ -1,7 +1,7 @@
 // The head piece: a plain bowl that other parts bolt on to, and face covers that hinge at its temples and swing up.
 import * as T from 'three';
 import { Solid, TAU, add, cross, dome, even, mix, range, step, tube, unit } from './shapes.js';
-import { metal } from './metals.js';
+import { SURFACE, finish } from './metals.js';
 
 const MID = 0.059, BROW = 1.822, PIVOT = 1.836, EYE = 1.793, TILE = 0.16, GAP = 0.0065, STEEL = 0.0017; // his head: its middle front to back, and heights of brow, hinge and eyes
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, mm = (v) => `${(v * 1000).toFixed(1)} mm`, pct = (v) => `${Math.round(v * 100)}%`;
@@ -28,10 +28,11 @@ export function bowl(p) {
 }
 
 const SOCKETS = ['crest', 'nape', 'left', 'right'];
-const STEELY = { shape: (p) => JSON.stringify({ ...p, metal: 0, raise: 0 }) };
+const STEELY = { shape: (p) => JSON.stringify({ ...p, metal: 0, finish: 0, raise: 0 }) };
 export const helmet = {
   id: 'helmet', name: 'Bowl', slot: 'helmet', section: 'head', group: 'helmet', head: true, ...STEELY,
   controls: [
+    SURFACE,
     ['Crown', [
       { key: 'crown', name: 'Top', min: -1, max: 1, step: 0.02, snap: 0.06, show: (v) => (v ? (v < 0 ? 'Flat ' : 'Pointed ') + pct(Math.abs(v)) : 'Round') },
       { key: 'tall', name: 'Height', min: 0.09, max: 0.22, step: 0.002, show: cm },
@@ -46,9 +47,9 @@ export const helmet = {
       { key: 'rivets', name: 'Rivets', min: 0, max: 32, step: 2, show: (v) => (v ? String(v) : 'None') },
     ]],
   ],
-  start: { metal: 'iron', crown: 0.22, tall: 0.106, lean: 0, comb: 0, sides: 0.04, nape: 0.06, flare: 0, rim: 0.0026, rivets: 16 },
+  start: { metal: 'iron', finish: 'polished', crown: 0.22, tall: 0.106, lean: 0, comb: 0, sides: 0.04, nape: 0.06, flare: 0, rim: 0.0026, rivets: 16 },
   create() { const g = new T.Group(), m = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial()); m.name = 'metal'; m.castShadow = m.receiveShadow = true; g.add(m); for (const s of SOCKETS) { const o = new T.Object3D(); o.name = s; g.add(o); } return g; },
-  look(p, node) { node.children[0].material = metal(p.metal); },
+  look(p, node) { node.children[0].material = finish(p.metal, p.finish, true); },
   update(p, node) {
     const b = bowl(p), S = new Solid(), W = 96, up = 34, down = 12;
     const sheet = (lift) => { const rows = []; for (let k = 0; k <= up; k++) { const [r, h] = profile(p.crown, ((1 - k / up) * Math.PI) / 2), hh = BROW + h * b.high; rows.push(range(W, (t) => { const a = t * TAU, s = Math.sin(a), c = Math.cos(a); return [s * Math.max(0, b.side() * r - lift * Math.min(1, r * 3)), hh - lift * (1 - r), b.at(h) + c * Math.max(0, (c > 0 ? b.front() : b.back()) * r - lift * Math.min(1, r * 3))]; })); }
@@ -81,7 +82,7 @@ function face(p, b) {
   return { at: (a, v) => surface(a, mix(bottom(a), top(a), v)), surface, top, bottom, hinge: [0, PIVOT, b.at(0)], out: b.side() * b.flare(PIVOT) + GAP + STEEL };
 }
 // a curved plate with real holes and real thickness. keep(s, y) is above zero where there is metal; s runs along the face from the middle.
-function plate(S, f, keep, U = 150, V = 92) {
+function plate(S, f, keep, U = 116, V = 72) {
   const P = [], N = [], K = [], M = [], W = U + 1, id = (i, j) => j * W + i;
   for (let j = 0; j <= V; j++) { const row = range(U, (t) => f.at(t * 2 - 1, j / V)), s = [0]; for (let i = 1; i <= U; i++) s.push(s[i - 1] + Math.hypot(...add(row[i], row[i - 1], -1))); const mid = s[U / 2]; row.forEach((q, i) => { P.push(q); M.push(((i / U) * 2 - 1) * 0.165); K.push(keep(s[i] - mid, q[1])); }); }
   for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) N.push(unit(cross(add(P[id(Math.min(U, i + 1), j)], P[id(Math.max(0, i - 1), j)], -1), add(P[id(i, Math.min(V, j + 1))], P[id(i, Math.max(0, j - 1))], -1))));
@@ -104,9 +105,9 @@ const RAISE = ['Hinge', [{ key: 'raise', name: 'Swing up', min: 0, max: 105, ste
 const CHIN = { key: 'chin', name: 'Length', min: 1.655, max: 1.75, step: 0.001, flip: true, show: (v) => (v < 1.675 ? 'Below the chin' : v < 1.705 ? 'Chin' : v < 1.735 ? 'Mouth' : 'Nose') };
 const SNOUT = (max) => ({ key: 'snout', name: 'Bulge', min: 0, max, step: 0.002, show: cm }), PINCH = { key: 'pinch', name: 'Point', min: 0, max: 1, step: 0.02, show: (v) => (v ? pct(v) : 'Rounded') };
 const cover = (id, name, controls, start, build) => ({
-  id, name, slot: 'face', section: 'head', group: 'face', head: true, needs: 'helmet', hinged: true, spare: id !== 'visor', ...STEELY, controls: [RAISE, ...controls], start: { metal: 'iron', raise: 0, ...start },
+  id, name, slot: 'face', section: 'head', group: 'face', head: true, needs: 'helmet', hinged: true, spare: id !== 'visor', ...STEELY, controls: [RAISE, SURFACE, ...controls], start: { metal: 'iron', finish: 'polished', raise: 0, ...start },
   create() { const g = new T.Group(), h = new T.Group(), m = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial()); h.name = 'hinge'; m.name = 'metal'; m.castShadow = m.receiveShadow = true; h.add(m); g.add(h); return g; },
-  look(p, node) { node.getObjectByName('metal').material = metal(p.metal); },
+  look(p, node) { node.getObjectByName('metal').material = finish(p.metal, p.finish, true); },
   update(p, node) {
     const b = bowl(helmet.params), f = face(p, b), S = new Solid(); build(S, f, p);
     for (const m of [1, -1]) { const at = (x, y, z) => [m * (f.out + z), f.hinge[1] + y, f.hinge[2] + x]; dome(S, at, 0.0125, 0.0035, { sides: 28 }); dome(S, (x, y, z) => at(x, y, z + 0.003), 0.0055, 0.0032, { sides: 18 }); } // the hinge

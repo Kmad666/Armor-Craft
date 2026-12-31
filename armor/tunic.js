@@ -10,8 +10,10 @@ import { softMetal } from './metals.js';
 const cm = (v) => `${Math.round(v * 100)} cm`, pct = (v) => `${Math.round(v * 100)}%`;
 const named = (steps) => (v) => steps.find(([top]) => v <= top)[1];
 const WAIST = 1.115, PARTS = ['torso', 'sleeves', 'skirt'], SPLIT = [['torso', 'Torso'], ['sleeves', 'Sleeves'], ['skirt', 'Skirt']];
+let coming = null, slim = 0; // slim: 1 under plates, which press everything closer to him
 let D = null, grip = null; // grip: the belt round the coat being cut
 let under = 0, beneath = 0; // for mail: how far it must stand off the closest fit to clear the coat below, and how full that coat's skirt is
+const SNUG = () => 0.0045 - slim * 0.0025;
 const press = (p) => ({ ...p, fit: p.quilt ? p.fit : Math.min(p.fit, 0.25), puff: 0, open: 0, full: Math.min(p.full, 0.2), ties: 0, pressed: true }); // a coat worn under mail is held flat
 const thick = (p) => (p.ring ? p.fit * 0.03 : p.quilt ? p.fit * 0.011 : p.fit * 0.042); // how far the cloth is let out from the closest fit
 
@@ -38,17 +40,19 @@ export const tunic = {
   },
   belted: null, // set by room.js while a belt is worn: { y, tilt, h, tight }
   dyeKey: (part) => (part === 'skirt' ? 'skirt_' : part), // 'skirt' is its length
-  ready: async () => { D ??= unpack(await (await fetch('garments/tunic.json')).json()); },
+  ready: () => (coming ??= fetch('garments/tunic.json').then((r) => r.json()).then((j) => { D = unpack(j); }).catch((e) => { coming = null; throw e; })), // asked for once, however many coats need it
   create() { const g = new T.Group(); for (const part of PARTS) { const m = new T.Mesh(new T.BufferGeometry(), woolen()); m.name = part; m.castShadow = m.receiveShadow = true; g.add(m); } return g; },
   loaded: () => !!D,
-  shape: (p) => JSON.stringify([tunic.pressed, p.skirt, p.full, p.sleeve, p.puff, p.open, p.fit, p.scale, tunic.belted, ...PARTS.map((k) => p[tunic.dyeKey(k)].pattern === 'halves')]),
+  shape: (p) => JSON.stringify([tunic.pressed, tunic.pit, tunic.plated, p.skirt, p.full, p.sleeve, p.puff, p.open, p.fit, p.scale, tunic.belted, ...PARTS.map((k) => p[tunic.dyeKey(k)].pattern === 'halves')]),
   look(p, node) { PARTS.forEach((k, i) => node.children[i].material.dye(p[tunic.dyeKey(k)])); },
-  update(p, node) { grip = tunic.belted; under = beneath = 0; cutCloth(tunic.pressed ? press(p) : p, node); },
+  update(p, node) { grip = tunic.belted; slim = +!!tunic.plated; pit = tunic.pit; under = beneath = 0; cutCloth(tunic.pressed ? press(p) : p, node); },
 };
+let pit = false; // the armpit is covered by mail sleeves: leave it out of the coat, or slivers of it catch the light
+function holed(g) { const p = g.attributes.position.array, inside = (i) => (Math.abs(p[i * 3]) - 0.196) ** 2 + (p[i * 3 + 1] - 1.4) ** 2 + (p[i * 3 + 2] * 0.62) ** 2 < 0.0031, ix = g.index.array, keep = []; for (let t = 0; t < ix.length; t += 3) if (!(inside(ix[t]) && inside(ix[t + 1]) && inside(ix[t + 2]))) keep.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(keep); }
 function cutCloth(p, node) {
     const joins = {}, make = { torso: () => torso(p, joins), skirt: () => skirt(p, joins), sleeves: () => sleeves(p, joins) }; // joins: where the torso ends, for the others to be sewn on
     for (const part of ['torso', 'skirt', 'sleeves']) {
-      const m = node.children[PARTS.indexOf(part)], g = make[part](); m.geometry.dispose(); m.visible = !!g; m.geometry = g ?? new T.BufferGeometry();
+      const m = node.children[PARTS.indexOf(part)], g = make[part](); if (pit && g && part !== 'skirt') holed(g); m.geometry.dispose(); m.visible = !!g; m.geometry = g ?? new T.BufferGeometry();
     }
 }
 
@@ -86,7 +90,7 @@ function outline(o, y, t) {
 // a belt draws the cloth in towards the body, and lets it go again just above and below
 function drawn(y, a, r) {
   const g = grip; if (!g) return r;
-  const off = Math.abs(y - g.y - g.tilt * Math.sin(a)) - g.h / 2, w = 1 - step(0.002, 0.06, off), lim = outline(D.skirt, y, a) + 0.0045 + under;
+  const off = Math.abs(y - g.y - g.tilt * Math.sin(a)) - g.h / 2, w = 1 - step(0.002, 0.06, off), lim = outline(D.skirt, y, a) + SNUG() + under;
   return r > lim ? mix(r, lim + (r - lim) * (1 - 0.85 * g.tight), w) : r;
 }
 const lips = (p) => (p.ring ? [] : LIP), tile = (p) => (p.ring ? p.ring * PATCH : WEAVE);
@@ -98,9 +102,9 @@ function torso(p, joins) {
     const [x, y, z] = [t.pos[i * 3], t.pos[i * 3 + 1], t.pos[i * 3 + 2]], a = Math.atan2(x, z - 0.028), low = 1 - step(WAIST, 1.27, y), e = t.ease[i];
     const gather = Math.cos(a * 34 + 2.2 * Math.sin(a * 5 + 1)) * 0.0032 * low + Math.cos(a * 11 + y * 14 + Math.sin(a * 3)) * 0.004 * step(WAIST, 1.2, y);
     const out = (p.ring ? 0.0065 + e * (under - 0.0065) : 0) + e * (let_out * mix(1, 0.42, low * low) + gather * soft * (0.35 + p.fit * 1.5)), drop = soft * e * let_out * 0.35 * step(WAIST, 1.17, y) * low; // it blouses a little over the waist
-    for (let k = 0; k < 3; k++) base[i * 3 + k] = t.pos[i * 3 + k] + t.normal[i * 3 + k] * Math.max(out, -0.001);
+    for (let k = 0; k < 3; k++) base[i * 3 + k] = t.pos[i * 3 + k] + t.normal[i * 3 + k] * (Math.max(out, -0.001) - slim * 0.0045 * step(1.4, 1.26, y));
     base[i * 3 + 1] -= drop;
-    if (y < 1.18) { const rho = Math.hypot(base[i * 3], base[i * 3 + 2] - 0.028), m = Math.max(1, mix(1, (outline(D.skirt, y, a) + 0.0045 + under) / rho, 1 - step(1.125, 1.18, y))); base[i * 3] *= m; base[i * 3 + 2] = 0.028 + (base[i * 3 + 2] - 0.028) * m; } // clear of the waistband beneath
+    if (y < 1.18) { const rho = Math.hypot(base[i * 3], base[i * 3 + 2] - 0.028), m = Math.max(1, mix(1, (outline(D.skirt, y, a) + SNUG() + under) / rho, 1 - step(1.125, 1.18, y))); base[i * 3] *= m; base[i * 3 + 2] = 0.028 + (base[i * 3 + 2] - 0.028) * m; } // clear of the waistband beneath
     if (grip && y < 1.32) { const px = base[i * 3], pz = base[i * 3 + 2] - 0.028, rho = Math.hypot(px, pz), m = drawn(base[i * 3 + 1], a, rho) / rho; base[i * 3] = px * m; base[i * 3 + 2] = 0.028 + pz * m; }
   }
   const N = normals(base, t.idx), pos = [], nor = [], uv = [], uv1 = [], idx = [...t.tri], s = p.scale, halves = p.torso.pattern === 'halves';
@@ -114,13 +118,14 @@ function torso(p, joins) {
       return c.map((v) => v / l);
     }).map((e) => (kind === 'neck' && side < 0 ? e.map((v) => -v) : e));
     if (kind === 'neck' && p.collar > 0.004) { collar(p, ring.map((i) => [base[i * 3], base[i * 3 + 1], base[i * 3 + 2]]), { pos, nor, uv, uv1, idx }); continue; }
-    const rows = [[0, 0], ...(kind === 'neck' ? LIP : p.ring && kind === 'hole' && p.sleeve >= 0.03 ? [[-0.007, 0.022]] : lips(p))].map(([out, along], r) => ring.map((i, k) => {
+    const rows = [[0, 0], ...(kind === 'neck' ? LIP : p.ring && kind === 'hole' && p.sleeve >= 0.03 ? [[-0.008, 0.013]] : lips(p))].map(([out, along], r) => ring.map((i, k) => {
       const d = edge[k];
       if (kind === 'hole' && !p.ring) along = Math.min(along, 0.0008); // flat where the sleeve is sewn in
       if (kind === 'neck') along = Math.max(along, -0.007); // a shallow fold: the shoulder curves away beneath it
-      const m = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], dot = m[0] * d[0] + m[1] * d[1] + m[2] * d[2], q = m.map((v, k) => v - d[k] * dot), l = Math.hypot(...q) || 1; q.forEach((v, k) => (q[k] = v / l));
+      const m = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]; if (p.ring && kind === 'hole' && r) for (let e = -7; e <= 7; e++) { const b = ring[(k + e + ring.length) % ring.length] * 3; for (let c = 0; c < 3; c++) m[c] += N[b + c]; } // round the corner behind the armpit the way in is taken from its neighbors too
+      const dot = m[0] * d[0] + m[1] * d[1] + m[2] * d[2], q = m.map((v, k) => v - d[k] * dot), l = Math.hypot(...q) || 1; q.forEach((v, k) => (q[k] = v / l));
       const w = [1, 0.7, -0.2, -0.9, -1][r], c = [0, 0.7, 1, 0.45, 0][r], e = q.map((v, k) => v * w + d[k] * c), el = Math.hypot(...e);
-      return put(...[0, 1, 2].map((k) => base[i * 3 + k] + q[k] * out + d[k] * along), ...(r ? (p.ring && kind === 'hole' ? m : e.map((v) => v / el)) : m), t.u[first[i]] + (p.ring && kind === 'hole' ? sx * r * 0.022 : 0), t.v[first[i]] + (p.ring && kind === 'hole' ? 0 : kind === 'waist' ? -r : r) * 0.003);
+      const made = put(...[0, 1, 2].map((k) => base[i * 3 + k] + q[k] * out + d[k] * along), ...(r ? (p.ring && kind === 'hole' ? m : e.map((v) => v / el)) : m), t.u[first[i]] + (p.ring && kind === 'hole' ? sx * r * 0.013 : 0), t.v[first[i]] + (p.ring && kind === 'hole' ? 0 : kind === 'waist' ? -r : r) * 0.003); if (p.ring && kind === 'hole' && r) uv1[uv1.length - 2] = -mix(1.6, 0.4, step(1.44, 1.51, base[i * 3 + 1])); return made; // in shadow, inside the sleeve
     }));
     for (const row of rows) { if (prev) for (let a = 0; a < row.length; a++) { const b = (a + 1) % row.length; idx.push(prev[b], prev[a], row[a], prev[b], row[a], row[b]); } prev = row; }
     const S = D.sleeve, off = (i, f) => [0, 1, 2].reduce((v, k) => v + (base[i * 3 + k] - S.c[k]) * f[k], 0);
@@ -199,7 +204,7 @@ function sleeves(p, joins) {
       pos.push(x, y, z); uv.push((j / J) * tiles, v / tile(p)); if (p.ring) uv1.push((j / J) * 10, Math.max(0, left)); else uv1.push(halves ? 0.25 : (j / J) * reps, halves ? 0 : v / s);
     }
   };
-  ring(0, -0.002, -0.014, 0.014);
+  ring(0, -0.002, p.ring ? -0.002 : -0.014, 0.014);
   for (let k = 0; k <= K; k++) ring((k / K) * L, 0, 0, -(k / K) * L);
   for (const [out, along] of lips(p)) ring(along < 0 ? L + along : L, out, Math.max(0, along), -L - along);
   const rows = K + 2 + lips(p).length, n = rows * W; for (let k = 0; k < rows - 1; k++) for (let j = 0; j < J; j++) { const q = k * W + j, w = q + W; idx.push(q, q + 1, w, q + 1, w + 1, w); }
@@ -237,9 +242,9 @@ export const doublet = {
     torso: { color: '#cbbd9d', pattern: 'plain', second: '#5e4634' }, sleeves: { color: '#cbbd9d', pattern: 'plain', second: '#5e4634' }, skirt_: { color: '#cbbd9d', pattern: 'plain', second: '#5e4634' } },
   belted: null, dyeKey: tunic.dyeKey, ready: tunic.ready, loaded: tunic.loaded,
   create() { const g = new T.Group(); for (const [name, m] of [...PARTS.map((k) => [k, quilted()]), ['cord', cord()], ['metal', softMetal('bronze')]]) { const o = new T.Mesh(new T.BufferGeometry(), m); o.name = name; o.castShadow = o.receiveShadow = true; g.add(o); } g.children[3].material.color.set('#e2d8c2'); return g; },
-  shape: (p) => JSON.stringify([doublet.pressed, p.quilt === 'plain', p.scale, p.fit, p.close, p.collar, p.ties, p.sleeve, p.puff, p.skirt, p.full, doublet.belted]),
+  shape: (p) => JSON.stringify([doublet.pressed, doublet.pit, doublet.plated, p.quilt === 'plain', p.scale, p.fit, p.close, p.collar, p.ties, p.sleeve, p.puff, p.skirt, p.full, doublet.belted]),
   look(p, node) { PARTS.forEach((k, i) => { const m = node.children[i].material; m.dye({ ...p[doublet.dyeKey(k)], pattern: 'plain' }); m.quilt(p, k === 'torso' || k === 'skirt'); }); node.children[4].material = softMetal(p.metal); },
-  update(p, node) { grip = doublet.belted; under = beneath = 0; if (doublet.pressed) p = { ...press(p), pressed: doublet.pressed }; cutCloth(p, node); fastenings(p, node); },
+  update(p, node) { grip = doublet.belted; slim = +!!doublet.plated; pit = doublet.pit; under = beneath = 0; if (doublet.pressed) p = { ...press(p), pressed: doublet.pressed }; cutCloth(p, node); fastenings(p, node); },
 };
 function fastenings(p, node) {
   const [body, arms, hem, strings, metal] = node.children, C = new Solid(), M = new Solid(), P = body.geometry.attributes.position.array, ix = body.geometry.index.array, near = [];
@@ -292,7 +297,7 @@ export const mail = {
   create() { const g = new T.Group(); for (const k of PARTS) { const m = new T.Mesh(new T.BufferGeometry(), mailed()); m.name = k; m.castShadow = m.receiveShadow = true; g.add(m); } return g; },
   held: (p) => (mail.plated ? { ...p, fit: Math.min(p.fit, 0.1) } : p), // plates press it flat
   clear: () => (mail.over ? thick(press(mail.over.params)) : 0) + 0.0065,
-  shape: (p) => JSON.stringify([{ ...mail.held(p), metal: 0, trim: 0, points: 0 }, mail.belted, mail.clear(), mail.over && press(mail.over.params).full]),
+  shape: (p) => JSON.stringify([{ ...mail.held(p), metal: 0, trim: 0, points: 0 }, mail.plated, mail.belted, mail.clear(), mail.over && press(mail.over.params).full]),
   look(p, node) { for (const m of node.children) m.material.set(p); },
-  update(p, node) { grip = mail.belted; under = mail.clear(); beneath = mail.over ? press(mail.over.params).full : 0; cutCloth(mail.held(p), node); under = beneath = 0; },
+  update(p, node) { grip = mail.belted; slim = +!!mail.plated; pit = false; under = mail.clear(); beneath = mail.over ? press(mail.over.params).full : 0; cutCloth(mail.held(p), node); under = beneath = 0; },
 };
