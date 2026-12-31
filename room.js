@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { setLayer } from './armor/body.js';
 import { METALS, metal, shine } from './armor/metals.js';
 import { disk } from './armor/disk.js';
-import { COATS, tunic } from './armor/tunic.js';
+import { COATS, mail, tunic } from './armor/tunic.js';
 import { TORSO, groups } from './armor/layers.js';
 import { belt, rope } from './armor/belts.js';
 import { around } from './armor/waist.js';
@@ -99,7 +99,7 @@ const arrives = model('packed/hero.glb', new T.MeshStandardMaterial({ color: '#b
 
 // ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
 // Pieces with a seat() are plates that rest on whatever is worn beneath; the rest are clothes that can be adjusted.
-const PIECES = [helmet, ...covers, ...COATS, disk, belt, rope], KEEP = 'armor-craft.';
+const PIECES = [helmet, ...covers, ...COATS, mail, disk, belt, rope], KEEP = 'armor-craft.';
 shine.env = scene.environment;
 let swatches = false; // the metal swatches need taking
 let editing = null, panel = null, stale = null; // stale: a piece whose settings have just changed
@@ -122,7 +122,7 @@ const garments = () => items.filter((i) => i.on && !i.update && i.node), belted 
 const coat = () => COATS.find((c) => c.on && c.loaded());
 function waist() { // everything a belt goes round
   const list = []; const take = (node, close, skip) => node?.traverse((m) => m.isMesh && m.name !== skip && list.push({ geometry: m.geometry, close }));
-  take(figure, true); for (const i of garments()) take(i.node, true); const c = coat(); if (c?.node) for (const m of c.node.children) if (m.name === 'torso' || m.name === 'skirt') take(m, false); return around(list);
+  take(figure, true); for (const i of garments()) take(i.node, true); for (const c of [coat(), mail.on && mail]) if (c?.node) for (const m of c.node.children) if (m.name === 'torso' || m.name === 'skirt') take(m, false); return around(list);
 }
 function make(p, around = '') { // around: what it has to fit
   p.node ??= p.create(); const key = p.shape(p.params) + around, changed = p.node.userData.key !== key;
@@ -131,11 +131,12 @@ function make(p, around = '') { // around: what it has to fit
 }
 function refit() {
   if (held) return; reshape(build.params); const shift = headShift();
-  const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic') || has('doublet'), has('shirt'), has('trousers') || has('socks'));
+  const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic') || has('doublet') || has('mail'), has('shirt'), has('trousers') || has('socks'));
   const b = PIECES.find((p) => p.wraps && p.on), t = coat();
-  for (const c of COATS) c.belted = c === t && b ? b.grip(b.params) : null; if (t) make(t);
-  for (const m of tucked) m.geometry.setDrawRange(0, (t && t.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
-  if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? t.id + t.node.userData.key : ''));
+  const rings = mail.on && mail.loaded(); for (const c of COATS) { c.belted = c === t && b ? b.grip(b.params) : null; c.pressed = c === t && rings ? (mail.params.collar > 0.004 ? 2 : 1) : 0; } if (t) make(t);
+  mail.belted = rings && b ? b.grip(b.params) : null; mail.over = (rings && t) || null; if (rings) make(mail);
+  for (const m of tucked) m.geometry.setDrawRange(0, (t && t.params.sleeve > 0.13) || (rings && mail.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
+  if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? t.id + t.node.userData.key : '') + (rings ? mail.node.userData.key : ''));
   for (const p of PIECES) if (p.head && p.on && figure) { make(p, p.needs && helmet.shape(helmet.params)); if (p.swing) p.swing(p.params, p.node); p.node.position.set(...shift); }
   for (const p of PIECES) if (!p.seat && !p.head) setLayer(p.id, p.on && p.node?.userData.key ? p.node : null, p.node?.userData.key);
   for (const i of items) if (!i.update && i.node) setLayer(i.id, i.on ? i.node : null);

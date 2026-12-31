@@ -75,7 +75,7 @@ if __name__=='__main__':
     a,h=arc(P); w=np.clip((P[:,1]-1.35)/.11,0,1); w=w*w*(3-2*w); sg=np.where(P[:,0]<0,-1.,1.); u=sg*np.where(fr,a,h-a)*(1-w)+P[:,0]*w
     # height along the cloth, not straight up: it runs over the shoulder, so the weave does not stretch there
     from scipy.sparse import coo_matrix; from scipy.sparse.linalg import lsqr
-    N=normals(V,Q)[src]; x=np.array([1.,0,0]); up=np.where(fr[:,None],np.cross(N,x),np.cross(x,N)); up+=.15*(np.array([0,1.,0])-N*N[:,1:2]); up/=np.linalg.norm(up,axis=1)[:,None]
+    N=normals(V,Q)[src]; x=np.array([1.,0,0]); up=np.where(fr[:,None],np.cross(N,x),np.cross(x,N)); up+=(.15+4*np.clip(1.3-P[:,1:2],0,.1)*10+2*abs(N[:,:1])**6)*(np.array([0,1.,0])-N*N[:,1:2]); up/=np.linalg.norm(up,axis=1)[:,None]
     T3=inv.reshape(-1,3); E=np.unique(np.sort(np.vstack([T3[:,[0,1]],T3[:,[1,2]],T3[:,[2,0]]]),1),axis=0); low=np.where(P[:,1]<1.2)[0]; n0=len(E)
     A=coo_matrix((np.r_[np.ones(n0),-np.ones(n0),np.ones(len(low))],(np.r_[np.arange(n0),np.arange(n0),n0+np.arange(len(low))],np.r_[E[:,1],E[:,0],low])),shape=(n0+len(low),len(P))).tocsr()
     vv=lsqr(A,np.r_[((P[E[:,1]]-P[E[:,0]])*(up[E[:,0]]+up[E[:,1]])/2).sum(1),P[low,1]],atol=1e-9,btol=1e-9,iter_lim=6000,x0=P[:,1])[0]; print('cloth length to the shoulder',vv.max())
