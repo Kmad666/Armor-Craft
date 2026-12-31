@@ -14,7 +14,7 @@ STROKES=[
  (F,'torso',[(.05,1.53),(.11,1.51)],.035,.003),
  (F,'torso',[(.022,1.598),(.07,1.598),(.12,1.606),(.165,1.594),(.20,1.578)],.009,.0055),
  (F,'torso',[(.05,1.622),(.10,1.632)],.016,-.006),
- (F,'torso',[(.14,1.575),(.165,1.545),(.185,1.50),(.196,1.462)],.012,-.0055),
+ (F,'torso',[(.14,1.575),(.165,1.545),(.185,1.50),(.190,1.475)],.015,-.0055),
  (F,'torso',[(.012,1.615)],.012,-.004),
  # --- abdomen
  (F,'torso',[(0,1.385),(0,1.28),(0,1.20)],.010,-.005),(F,'torso',[(0,1.17),(0,1.05)],.010,-.0025),
@@ -37,25 +37,25 @@ STROKES=[
  (B,'torso',[(0,1.60),(0,1.45),(0,1.30),(0,1.13)],.015,-.0075),
  (B,'torso',[(.036,1.33),(.036,1.22),(.034,1.13)],.020,.006),
  (B,'torso',[(.062,1.525),(.066,1.47),(.082,1.415),(.10,1.395)],.013,-.0055),
- (B,'torso',[(.06,1.545),(.12,1.560),(.18,1.572)],.012,-.0045),
+ (B,'torso',[(.06,1.545),(.12,1.556),(.165,1.562)],.016,-.004),
  (B,'torso',[(.10,1.505),(.14,1.485)],.032,.006),
  (B,'torso',[(.03,1.52),(.03,1.45)],.024,.004),
  (B,'torso',[(.004,1.33),(.035,1.40),(.06,1.45)],.011,-.0035),
  (B,'torso',[(.168,1.345),(.125,1.265),(.075,1.195),(.03,1.145)],.014,-.0055),
  (B,'torso',[(.13,1.40),(.11,1.33)],.040,.006),
- (B,'torso',[(.165,1.555),(.185,1.505),(.205,1.455)],.012,-.0055),
+ (B,'torso',[(.165,1.555),(.185,1.515),(.198,1.485)],.015,-.0050),
  (B,'torso',[(.042,1.105)],.012,-.004),
  (B,'torso',[(.05,1.09),(.10,1.10),(.145,1.075)],.014,-.003),
  # --- arms
- (S,'arm',[(-.058,1.545),(-.044,1.47),(-.010,1.395)],.011,-.0055),
- (S,'arm',[(.062,1.545),(.050,1.47),(.012,1.395)],.011,-.0050),
+ (S,'arm',[(-.058,1.545),(-.044,1.47),(-.010,1.395)],.016,-.0050),
+ (S,'arm',[(.062,1.545),(.050,1.47),(.012,1.395)],.016,-.0045),
  (S,'arm',[(0,1.51),(0,1.46)],.034,.006),
- (S,'arm',[(.003,1.392),(.0,1.34),(-.004,1.29)],.011,-.0060),
+ (S,'arm',[(.003,1.392),(.0,1.34),(-.004,1.29)],.015,-.0055),
  (F,'arm',[(.243,1.41),(.252,1.355)],.024,.008),
  (B,'arm',[(.262,1.43),(.268,1.37)],.024,.007),
- (B,'arm',[(.240,1.375),(.250,1.32)],.012,-.0045),
+ (B,'arm',[(.240,1.375),(.250,1.32)],.015,-.0045),
  (F,'arm',[(.285,1.262),(.310,1.18)],.020,.005),
- (S,'arm',[(.004,1.25),(-.012,1.17),(-.04,1.08)],.010,-.0045),
+ (S,'arm',[(.004,1.25),(-.012,1.17),(-.04,1.08)],.014,-.0045),
  (B,'arm',[(.300,1.235),(.322,1.165)],.018,.0045),
  # --- thighs
  (F,'leg',[(.112,.93),(.118,.84),(.119,.74)],.032,.0050),
@@ -95,6 +95,20 @@ def normals(v,quads):
     n=np.zeros_like(v); a=np.cross(v[quads[:,2]]-v[quads[:,0]],v[quads[:,3]]-v[quads[:,1]])
     for k in range(4): np.add.at(n,quads[:,k],a)
     return n/np.maximum(np.linalg.norm(n,axis=1),1e-12)[:,None]
+def coarser(fq):                         # undo the figure's last subdivision: every four small quads -> one
+    out=[]
+    for g in fq.reshape(-1,16,4).tolist():                                                  # 16 small quads per original one
+        n={}
+        for q in g:
+            for i in q: n[i]=n.get(i,0)+1
+        for q in g:
+            k=next((k for k in range(4) if n[q[k]]==1),None)
+            if k is None: continue
+            c=q[(k+2)%4]; turn={r[(r.index(c)+1)%4]:(r[(r.index(c)+2)%4],r[r.index(c)-1]) for r in g if c in r}
+            i=next(iter(turn)); quad=[]
+            for _ in range(4): o,i=turn[i]; quad.append(o)
+            out.append(quad)
+    assert len(out)*4==len(fq); return np.array(out)
 def plain_chest(v,reg):
     """A figure for armour, not a portrait: replace the nipples with the pec's own curve (quadratic fit)."""
     v=v.copy()
@@ -104,7 +118,8 @@ def plain_chest(v,reg):
         ring=ok&(d>.021)&(d<.038); c=np.linalg.lstsq(A(ring),v[ring,2],rcond=None)[0]
         m=ok&(d<.026); t=np.clip((.026-d[m])/.008,0,1); t=t*t*(3-2*t); v[m,2]=v[m,2]*(1-t)+(A(m)@c)*t
     return v
-def apply(v,quads,reg,gain=1.0,log=False):
+def strokes(v,quads,reg,gain=1.0,log=False):
+    """How far each vertex moves along its normal. Belongs to the figure the strokes were drawn on."""
     v=plain_chest(v,reg)
     N=normals(v,quads); disp=np.zeros(len(v)); trees={}
     for name in('torso','arm','leg'):
@@ -132,4 +147,20 @@ def apply(v,quads,reg,gain=1.0,log=False):
             Q=P*[sx,1,1]; qn=pn*[sx,1,1]; d,j=cKDTree(Q).query(v,distance_upper_bound=3*r); m=np.isfinite(d); idx=np.where(m)[0]; j=j[m]
             w=np.exp(-(d[m]/r)**2)*K[j]*np.clip((N[idx]*qn[j]).sum(1)*1.5,0,1)
             disp[idx]+=gain*h*w
-    return v+N*disp[:,None]
+    return disp
+# Places to even out afterwards: centre and radii of an egg on the figure the strokes were drawn on, and how much.
+SOFTEN=[((.062,1.692,.075),(.045,.05,.055),60),((.0,1.64,.0),(.12,.06,.13),45),((.13,1.565,-.05),(.11,.055,.075),40),((.19,1.455,.008),(.04,.05,.10),60)]
+BELLY=[((.0,1.21,.11),(.17,.24,.13),260),((.075,1.40,.13),(.12,.06,.08),60),((.12,.70,.05),(.12,.2,.14),60)]   # also evened out on the figure without definition
+def soften(v,quads,at,places=SOFTEN):
+    """Relax the skin inside each place, fading out to nothing at its edge."""
+    from scipy.sparse import coo_matrix
+    n=len(v); i=np.r_[quads[:,0],quads[:,1],quads[:,2],quads[:,3]]; j=np.r_[quads[:,1],quads[:,2],quads[:,3],quads[:,0]]
+    A=coo_matrix((np.ones(2*len(i)),(np.r_[i,j],np.r_[j,i])),shape=(n,n)).tocsr(); A.data[:]=1; A=A.multiply(1/np.maximum(np.asarray(A.sum(1)).ravel(),1)[:,None]).tocsr(); v=v.copy()
+    for c,r,times in places:
+        w=np.zeros(n)
+        for sx in(1,-1): d=np.linalg.norm((at*[sx,1,1]-c)/r,axis=1); w=np.maximum(w,np.clip(1.4*(1-d),0,1))
+        w=(w*w*(3-2*w))[:,None]*.6
+        for _ in range(times): v+=(A@v-v)*w
+    return v
+def apply(v,quads,reg,disp,at,gain=1.0):
+    v=plain_chest(v,reg); return soften(v+normals(v,quads)*disp[:,None]*gain,quads,at)

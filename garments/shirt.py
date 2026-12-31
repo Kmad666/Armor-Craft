@@ -1,27 +1,13 @@
 """Close-fitting long-sleeved shirt, tucked under the trousers: the figure's own surface, trimmed at the
 neck, wrists and hips, then drawn taut so it spans the hollows between muscles.   python3 garments/shirt.py   (needs MH_DATA)"""
-import bpy, json, numpy as np; from pattern import *; from sculpt import normals
+import bpy, json, numpy as np; from pattern import *; from sculpt import normals, coarser
 GAP=.0014; HEM=1.03                      # GAP stays inside the trousers' 3.2 mm; the hem ends under their waistband
 J=json.load(open(os.path.join(HERE,'..','model','hero.json')))['joints']
-W=np.array(J['wrist.L']); FORE=W-np.array(J['elbow.L']); FORE/=np.linalg.norm(FORE)
+W=np.array(J['wrist.L']); FORE=W-np.array(J['elbow.L']); FORE/=np.linalg.norm(FORE); UPPER=np.linalg.norm(np.array(J['elbow.L'])-J['shoulder.L'])
 def neckline(p,grow=0):                  # metres of cloth between p and the neck opening, which is round: where an egg shape at the base of the neck meets the body
     q=(p-[0,1.64,.03])/(np.array([.09,.104,.068])+grow); return np.minimum((np.linalg.norm(q,axis=1)-1)*.085,1.665-p[:,1]-np.maximum(0,p[:,2]-.04))
 def outward(V,Q,ring,grow=0):            # at the neck edge: the way out of the cloth, along its own surface
     g=(V[ring]-[0,1.64,.03])/(np.array([.09,.104,.068])+grow)**2; n=normals(V,Q)[ring]; g-=n*(g*n).sum(1)[:,None]; return g/np.linalg.norm(g,axis=1)[:,None]
-def coarser(fq):                         # undo the figure's last subdivision: every four small quads -> one
-    out=[]
-    for g in fq.reshape(-1,16,4).tolist():                                                  # 16 small quads per original one
-        n={}
-        for q in g:
-            for i in q: n[i]=n.get(i,0)+1
-        for q in g:
-            k=next((k for k in range(4) if n[q[k]]==1),None)
-            if k is None: continue
-            c=q[(k+2)%4]; turn={r[(r.index(c)+1)%4]:(r[(r.index(c)+2)%4],r[r.index(c)-1]) for r in g if c in r}
-            i=next(iter(turn)); quad=[]
-            for _ in range(4): o,i=turn[i]; quad.append(o)
-            out.append(quad)
-    assert len(out)*4==len(fq); return np.array(out)
 def trim(v,q,f):                         # keep the part of the surface where f>=0, cutting cleanly across faces
     V=list(v); F=list(f); new={}; Q=[]
     def edge(a,b):
@@ -86,8 +72,8 @@ if __name__=='__main__':
     def uv(q):
         c=q.mean(0); s=np.sign(c[0]) or 1.
         if abs(c[0])>.2+max(0,1.4-c[1])*.0+0 or (abs(c[0])>.17 and c[1]<1.35 and abs(c[0])>.17+(1.35-c[1])*.12):
-            a=np.array(J['elbow.L'] if c[1]<1.2467 else J['shoulder.L'])*[s,1,1]; b=(W if c[1]<1.2467 else np.array(J['elbow.L']))*[s,1,1]
-            u=(b-a)/np.linalg.norm(b-a); e=np.cross(u,[0,0,1.]); e/=np.linalg.norm(e); g=np.cross(u,e); d=q-a; t=np.arctan2(d@g,d@e); r=.055; h=-(d@u)+(0 if c[1]>=1.2467 else -.2877)
+            a=np.array(J['elbow.L'] if c[1]<J['elbow.L'][1] else J['shoulder.L'])*[s,1,1]; b=(W if c[1]<J['elbow.L'][1] else np.array(J['elbow.L']))*[s,1,1]
+            u=(b-a)/np.linalg.norm(b-a); e=np.cross(u,[0,0,1.]); e/=np.linalg.norm(e); g=np.cross(u,e); d=q-a; t=np.arctan2(d@g,d@e); r=.055; h=-(d@u)+(0 if c[1]>=J['elbow.L'][1] else -UPPER)
         else: t=np.arctan2(q[:,0],q[:,2]-.02); r=.15; h=q[:,1]
         return (t[0]+(t-t[0]+np.pi)%(2*np.pi)-np.pi)*r,h
     export('shirt',V,Q,uv,view=(28,1.31,.98),body=(v,fq)); np.savez('/tmp/shirt.npz',V=V,Q=Q)

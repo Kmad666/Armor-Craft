@@ -5,8 +5,8 @@ HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 TH=np.linspace(0,2*np.pi,181)[:-1]; C,S=np.cos(TH),np.sin(TH)
 def body():
-    from preview import fine; import sculpt
-    v,f,P,w,fv,fq,reg,ids,base=fine(); return sculpt.apply(fv,fq,reg),fq,np.array(reg,dtype='U5')
+    from preview import sculpted
+    v,f,P,w,fv,fq,reg,ids,base=sculpted(); return fv,fq,np.array(reg,dtype='U5')
 def support(p):                      # how far a cross-section reaches in every direction from the origin
     return (p[:,0][:,None]*C+p[:,1][:,None]*S).max(0)
 def outline(h):                      # ring of points (x,z) whose support function is h

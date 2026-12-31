@@ -1,7 +1,12 @@
 import sys,numpy as np; sys.path.insert(0,__import__('os').path.dirname(__file__))
 from figure import *; from pose import *; import importlib, recipe
-def posed():
-    v,f=shape(recipe.RECIPE); r,w=rig(); B=bones(r,v)
+def together(d,mid,across,palm,k=.55):
+    """Turn a finger in the plane of the hand part of the way towards the middle one."""
+    n=np.cross(across,mid); n/=np.linalg.norm(n); a=np.arctan2(np.cross(d-n*(d@n),mid-n*(mid@n))@n,(d-n*(d@n))@(mid-n*(mid@n)))
+    return Rt.from_rotvec(n*a*k)
+def posed(r=None,turn=None):
+    """turn: extra rotations by bone, on top of the usual stance."""
+    r_=recipe.RECIPE if r is None else r; v,f=shape(r_); r,w=rig(); B=bones(r,v)
     # scale the head about the top of the neck, fading in up the neck
     n0=B['neck02'][0]; n1=B['head'][0]; t=np.clip((v[:,1]-n0[1])/(n1[1]-n0[1]),0,1); t=(t*t*(3-2*t))
     s=1+(recipe.HEAD-1)*t; pv=n0*.4+n1*.6; v=pv+(v-pv)*s[:,None]
@@ -11,11 +16,13 @@ def posed():
          'lowerarm01.L':Rt.from_rotvec(ax*np.radians(ang-20)),
          'upperleg01.L':E(z=-3.2),'foot.L':E(z=2.5)}
     palm=np.array([-.92,-.39,0]); sp=B['finger5-1.L'][0]-B['finger2-1.L'][0]
+    mid=u('finger3-1.L')
     for i,g in enumerate((2,3,4,5)):
-        for j,deg in enumerate((2+2*i,8+3*i,6)):
+        for j,deg in enumerate((6+3*i,14+3*i,9)):
             n=f'finger{g}-{j+1}.L'; d=u(n); a=sp-d*(sp@d); a/=np.linalg.norm(a); a*=np.sign(np.cross(a,d)@palm); rot[n]=Rt.from_rotvec(a*np.radians(deg))
+            if j==0: rot[n]=rot[n]*together(d,mid,sp,palm)
     d=u('finger1-1.L'); a=np.cross(d,u('metacarpal2.L')); a/=np.linalg.norm(a); rot['finger1-1.L']=Rt.from_rotvec(a*np.radians(16)); rot['finger1-2.L']=Rt.from_rotvec(a*np.radians(8))
-    rot.update(getattr(recipe,'EXTRA',{}))
+    for n,q in (turn or {}).items(): rot[n]=q*rot[n] if n in rot else q
     v,P=pose(v,r,w,mir(rot))
     ids=np.unique([i for q in f['body'] for i in q]); y0=v[ids,1].min(); k=recipe.HEIGHT/(v[ids,1].max()-y0)
     off=np.array([0,y0,0]); P={n:((a-off)*k,(b-off)*k,p) for n,(a,b,p) in P.items()}

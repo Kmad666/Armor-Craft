@@ -33,6 +33,8 @@ const RECIPES = {
 export const METALS = Object.keys(RECIPES).map((id) => ({ id, name: RECIPES[id].name }));
 const made = {};
 export const shine = { env: null }; // the room's reflections, set once by room.js
+const soft = {};
+export const softMetal = (id) => (soft[id] ??= metal(id).clone()); // for fittings that move with a belt
 export function metal(id) {
   if (made[id]) return made[id];
   const q = RECIPES[id], big = clouds(q.seed, 4), fine = clouds(q.seed + 5, 32), dents = hammered(q.seed + 9, 260, 34);

@@ -1,6 +1,7 @@
 // A small round plate for the chest: the first piece of armour. Everything about it is a number the player can change.
 import * as T from 'three';
 import { near } from './body.js';
+import { bend } from './build.js';
 import { TILE, metal } from './metals.js';
 
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, mm = (v) => `${(v * 1000).toFixed(1)} mm`, pct = (v) => `${Math.round(v * 100)}%`;
@@ -71,18 +72,19 @@ function build(p) {
 
 // Lay the plate against the body: tilt it to the slope beneath, then bring it forward until it only just touches.
 function seat(p, mesh) {
-  const [a, b] = halves(p), e = power(p), R = Math.max(a, b) * 1.45, pts = near(p.x, p.y, R), th = (p.turn * Math.PI) / 180;
-  if (!pts.length) return;
+  const [a, b] = halves(p), e = power(p), R = Math.max(a, b) * 1.45, found = near(p.x, p.y, R * 1.3), th = (p.turn * Math.PI) / 180;
+  if (!found.length) return;
+  const mid = found.reduce((a, q) => (Math.hypot(q[0] - p.x, q[1] - p.y) < Math.hypot(a[0] - p.x, a[1] - p.y) ? q : a)), [cx, cy] = bend([p.x, p.y, mid[2]]), pts = found.map(bend).filter((q) => Math.hypot(q[0] - cx, q[1] - cy) <= R); // his chest as it is now
   const rho = (u, v) => (Math.abs(u / a) ** e + Math.abs(v / b) ** e) ** (1 / e);
   let n = 0, zx = 0, zy = 0, z0 = 0, xx = 0, yy = 0; // slopes from a straight-line fit in each direction
-  const under = pts.filter(([x, y]) => { const dx = x - p.x, dy = y - p.y; return rho(dx * Math.cos(th) + dy * Math.sin(th), dy * Math.cos(th) - dx * Math.sin(th)) <= 1; });
-  const mx = under.reduce((s, q) => s + q[0] - p.x, 0) / under.length, my = under.reduce((s, q) => s + q[1] - p.y, 0) / under.length;
-  for (const [x, y, z] of under) { const dx = x - p.x - mx, dy = y - p.y - my; n++; z0 += z; zx += z * dx; zy += z * dy; xx += dx * dx; yy += dy * dy; }
+  const under = pts.filter(([x, y]) => { const dx = x - cx, dy = y - cy; return rho(dx * Math.cos(th) + dy * Math.sin(th), dy * Math.cos(th) - dx * Math.sin(th)) <= 1; });
+  const mx = under.reduce((s, q) => s + q[0] - cx, 0) / under.length, my = under.reduce((s, q) => s + q[1] - cy, 0) / under.length;
+  for (const [x, y, z] of under) { const dx = x - cx - mx, dy = y - cy - my; n++; z0 += z; zx += z * dx; zy += z * dy; xx += dx * dx; yy += dy * dy; }
   const sx = zx / xx, sy = zy / yy, z = z0 / n - sx * mx - sy * my;
   const N = new T.Vector3(-sx, -sy, 1).normalize(), U = new T.Vector3(1, 0, sx).normalize(), V = new T.Vector3().crossVectors(N, U);
   const u = U.clone().multiplyScalar(Math.cos(th)).addScaledVector(V, Math.sin(th)), v = new T.Vector3().crossVectors(N, u);
   let out = -1; const d = new T.Vector3();
-  for (const q of pts) { d.set(q[0] - p.x, q[1] - p.y, q[2] - z); const r = rho(d.dot(u), d.dot(v)); if (r <= 1.03) out = Math.max(out, d.dot(N) - domeAt(p, Math.min(r, 1)) + p.thick); }
+  for (const q of pts) { d.set(q[0] - cx, q[1] - cy, q[2] - z); const r = rho(d.dot(u), d.dot(v)); if (r <= 1.03) out = Math.max(out, d.dot(N) - domeAt(p, Math.min(r, 1)) + p.thick); }
   mesh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(u, v, N));
-  mesh.position.set(p.x, p.y, z).addScaledVector(N, out + 0.0006);
+  mesh.position.set(cx, cy, z).addScaledVector(N, out + 0.0006);
 }

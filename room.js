@@ -11,6 +11,7 @@ import { tunic } from './armor/tunic.js';
 import { belt, rope } from './armor/belts.js';
 import { around } from './armor/waist.js';
 import { covers, helmet, meetHead } from './armor/head.js';
+import { BUILDS, bend, bent, build, fetchBuilds, headShift, plain as standard, pliable, ready as built, reshape, rise, smoothing, unbend, uniforms } from './armor/build.js';
 import { openEditor } from './armor/editor.js';
 import { looksDialog } from './looks.js';
 
@@ -87,13 +88,13 @@ async function model(file, material) {
   const out = new T.Group(); out.position.y = PLINTH;
   node.traverse((m) => {
     if (!m.isMesh) return; const g = m.geometry, plain = (a, n) => { const v = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) v[i * n + k] = a.getComponent(i, k); return new T.BufferAttribute(v, n); };
-    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]]) if (g.attributes[k]) g.setAttribute(k, plain(g.attributes[k], n));
-    g.applyMatrix4(m.matrixWorld); const mesh = new T.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; out.add(mesh);
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) if (g.attributes[k]) g.setAttribute(k, plain(g.attributes[k], n));
+    g.applyMatrix4(m.matrixWorld); if (g.attributes.color) smoothing(g); const mesh = new T.Mesh(g, g.attributes.deep ? material.clone() : material); mesh.castShadow = mesh.receiveShadow = true; out.add(mesh);
   });
   return out;
 }
 const fail = (text) => { const m = $('msg'); m.textContent = text; m.hidden = false; };
-const arrives = model('packed/hero.glb', new T.MeshStandardMaterial({ color: '#b3a79b', roughness: 0.62 })).then((node) => { figure = node; meetHead(node); tuck(node); stand.add(node); setLayer('figure', node); });
+const arrives = model('packed/hero.glb', new T.MeshStandardMaterial({ color: '#b3a79b', roughness: 0.62 })).then((node) => { figure = pliable(node); meetHead(node); tuck(node, true); stand.add(node); setLayer('figure', node); });
 
 // ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
 // Pieces with a seat() are plates that rest on whatever is worn beneath; the rest are clothes that can be adjusted.
@@ -108,7 +109,8 @@ function adopt(p, saved) { // take on saved settings, keeping only what this ver
   for (const c of p.controls.flatMap((g) => g[1])) if (!c.type) q[c.key] = Math.min(c.max, Math.max(c.min, q[c.key]));
   Object.assign(p.params, q);
 }
-for (const p of PIECES) {
+const SETTINGS = [...PIECES, build]; // everything with settings to keep
+for (const p of SETTINGS) {
   p.params = structuredClone(p.start);
   try { adopt(p, JSON.parse(localStorage.getItem(KEEP + p.id))); } catch {}
 }
@@ -123,15 +125,16 @@ function waist() { // everything a belt goes round
 function make(p, around = '') { // around: what it has to fit
   p.node ??= p.create(); const key = p.shape(p.params) + around, changed = p.node.userData.key !== key;
   if (changed) { p.update(p.params, p.node, p.wraps && waist()); p.node.userData.key = key; }
-  p.look(p.params, p.node); return changed;
+  p.look(p.params, p.node); if (!p.seat && !p.head) pliable(p.node); return changed;
 }
 function refit() {
-  if (held) return;
+  if (held) return; reshape(build.params); const shift = headShift();
+  const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic'), has('shirt'), has('trousers') || has('socks'));
   const b = PIECES.find((p) => p.wraps && p.on), t = tunic.on && tunic.loaded();
   tunic.grip = b ? b.grip(b.params) : null; if (t) make(tunic);
-  for (const m of tucked) m.geometry.setDrawRange(0, t && tunic.params.sleeve > 0.13 ? m.userData.seen : Infinity);
+  for (const m of tucked) m.geometry.setDrawRange(0, (t && tunic.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
   if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? tunic.node.userData.key : ''));
-  for (const p of PIECES) if (p.head && p.on && figure) { make(p, p.needs && helmet.shape(helmet.params)); if (p.swing) p.swing(p.params, p.node); }
+  for (const p of PIECES) if (p.head && p.on && figure) { make(p, p.needs && helmet.shape(helmet.params)); if (p.swing) p.swing(p.params, p.node); p.node.position.set(...shift); }
   for (const p of PIECES) if (!p.seat && !p.head) setLayer(p.id, p.on && p.node?.userData.key ? p.node : null, p.node?.userData.key);
   for (const i of items) if (!i.update && i.node) setLayer(i.id, i.on ? i.node : null);
   for (const p of PIECES) if (p.seat && p.on) { make(p); p.seat(p.params, p.node); }
@@ -141,18 +144,18 @@ async function together(work) { held++; try { await work(); } finally { held--; 
 
 // Skin and shirt under a sleeve's seam at the armpit can't be seen, but can catch the light between the cloths: leave them out while covered.
 const tucked = [];
-function tuck(node) {
+function tuck(node, skin) {
   node.traverse((m) => {
     if (!m.isMesh || !m.geometry.index || m.geometry.index.count < 9000) return;
-    const p = m.geometry.attributes.position, ix = m.geometry.index.array, under = (i) => (Math.abs(p.getX(i)) - 0.196) ** 2 + (p.getY(i) - 1.39) ** 2 + (p.getZ(i) * 0.8) ** 2 < 0.0016, seen = [], hid = [];
+    const p = m.geometry.attributes.position, ix = m.geometry.index.array, under = (i) => (Math.abs(p.getX(i)) - 0.196) ** 2 + (p.getY(i) - (skin ? 1.42 : 1.39)) ** 2 + (p.getZ(i) * (skin ? 0.6 : 0.8)) ** 2 < (skin ? 0.003 : 0.0016), seen = [], hid = [];
     for (let t = 0; t < ix.length; t += 3) (under(ix[t]) && under(ix[t + 1]) && under(ix[t + 2]) ? hid : seen).push(ix[t], ix[t + 1], ix[t + 2]);
-    ix.set(seen); ix.set(hid, seen.length); m.userData.seen = seen.length; tucked.push(m);
+    ix.set(seen); ix.set(hid, seen.length); m.userData.seen = seen.length; m.userData.skin = skin; tucked.push(m);
   });
 }
 const remember = (key, v) => { try { localStorage.setItem(KEEP + key, JSON.stringify(v)); } catch {} };
 let saving = 0; // sliders move many times a second: write settings down once they rest
-function changed() { const p = (stale = editing); clearTimeout(saving); saving = setTimeout(() => remember(p.id, p.params), 200); }
-addEventListener('pagehide', () => { for (const p of PIECES) remember(p.id, p.params); });
+function changed() { const p = (stale = editing); if (p === build) { morph = null; chosen(); } clearTimeout(saving); saving = setTimeout(() => remember(p.id, p.params), 200); }
+addEventListener('pagehide', () => { for (const p of SETTINGS) remember(p.id, p.params); });
 const armour = new T.Group(), clothes = new T.Group(); armour.position.y = clothes.position.y = PLINTH; stand.add(armour, clothes);
 function edit(piece) {
   if (editing === piece) return;
@@ -168,18 +171,20 @@ function stopEditing() {
   if (!editing) return;
   const b = editing.adjust; editing = panel = null; document.body.classList.remove('editing'); $('editor').hidden = true; resize(); go(28); b.focus();
 }
-const closeUp = () => (editing.head ? go(32, PLINTH + 1.8, 1.3 * Math.max(1, 0.8 / camera.aspect)) : editing.seat ? go(24, PLINTH + editing.params.y, 1.75 * Math.max(1, 0.8 / camera.aspect)) : editing.wraps ? go(18, PLINTH + editing.params.y - 0.06, 2.3 * Math.max(1, 0.8 / camera.aspect)) : go(24));
+const closeUp = () => (editing.head ? go(32, PLINTH + rise(1.8), 1.3 * Math.max(1, 0.8 / camera.aspect)) : editing.seat ? go(24, PLINTH + rise(editing.params.y), 1.75 * Math.max(1, 0.8 / camera.aspect)) : editing.wraps ? go(18, PLINTH + rise(editing.params.y) - 0.06, 2.3 * Math.max(1, 0.8 / camera.aspect)) : go(24));
 addEventListener('keydown', (e) => e.key === 'Escape' && !$('looks').open && stopEditing());
 
 // thumbnails are photographs of the real piece, taken in a corner of the canvas just before a frame is drawn
 const studio = new T.Scene(), lens = new T.PerspectiveCamera(20, 1, 0.01, 20), chair = new T.Group(), sitter = new T.Mesh();
 { const l = new T.DirectionalLight('#fff4e4', 4); l.position.set(-1, 1.6, 1.4); studio.add(chair, l); studio.background = new T.Color('#8a7867'); }
-function photograph(object, into) {
+function photograph(object, into, shaped = false) {
   chair.clear(); chair.add(object); chair.rotation.set(0, 0, 0); object.position.set(0, 0, 0); chair.updateMatrixWorld(true);
   const box = new T.Box3().setFromObject(object), s = box.getSize(new T.Vector3()); box.getCenter(object.position).negate(); chair.rotation.set(object.isMesh ? -0.25 : s.y < s.x ? 0.42 : 0.06, -0.5, 0);
   lens.position.z = (Math.max(s.x, s.y) * (object.isMesh ? 0.62 : s.y < s.x ? 0.58 : 0.54)) / Math.tan(0.1745) + s.z / 2;
+  if (shaped) { object.position.set(0, -1.03, 0); chair.rotation.set(0.03, -0.45, 0); lens.position.z = 6.3; } // whole bodies, all to one scale
   const px = into.width / renderer.getPixelRatio();
-  renderer.setScissorTest(true); renderer.setViewport(0, 0, px, px); renderer.setScissor(0, 0, px, px); renderer.render(studio, lens);
+  const on = uniforms.bodyOn.value, worn = uniforms.bodyWorn.value.clone(); if (shaped) uniforms.bodyWorn.value.set(0, 0, 0); else uniforms.bodyOn.value = 0; // pictured as cut, whoever wears it
+  renderer.setScissorTest(true); renderer.setViewport(0, 0, px, px); renderer.setScissor(0, 0, px, px); renderer.render(studio, lens); uniforms.bodyOn.value = on; uniforms.bodyWorn.value.copy(worn);
   into.getContext('2d').drawImage(canvas, 0, canvas.height - into.height, into.width, into.height, 0, 0, into.width, into.height);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
@@ -195,6 +200,7 @@ function takePhotos() { // one at a time, and only of what has changed
     const key = JSON.stringify(p.params) + (p.on && p.node ? p.node.userData.key : ''); if (pictured.get(p) === key) continue;
     if (!p.on) make(p, p.needs && helmet.shape(helmet.params)); photograph(pose(p), p.pic); pictured.set(p, key); if (p === editing && p.seat) swatches = true; return true;
   }
+  if (built() && figure) for (const b of BUILDS) if (b.pic && !b.taken) { b.taken = true; reshape(b.set); photograph(figure.clone(), b.pic, true); reshape(build.params); return true; }
   if (swatches && panel && disk.node) { swatches = false; for (const m of METALS) if (panel.swatches[m.id]) photograph(pose(editing, metal(m.id)), panel.swatches[m.id]); return true; }
 }
 
@@ -204,7 +210,8 @@ function touched(e, all) {
   finger.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(finger, camera);
   const hit = ray.intersectObjects(armour.children, false)[0]; // only the armour: testing the whole figure on every move is slow
   if (!hit) { // clothes: only looked at on a click
-    let m = all && ray.intersectObjects(all === true ? clothes.children : all, true)[0]?.object; while (m && m.parent !== clothes) m = m.parent; return m ? { piece: PIECES.find((p) => p.node === m) } : undefined;
+    const soft = []; if (all === true) for (const p of PIECES) if (p.on && p.node?.parent === clothes && !p.head) p.node.traverse((m) => { if (m.isMesh && m.geometry.attributes.position) { soft.push([m, m.geometry]); m.geometry = bent(m.geometry); } }); // look for him where he now is
+    let m = all && ray.intersectObjects(all === true ? clothes.children : all, true)[0]?.object; for (const [q, g] of soft) q.geometry = g; while (m && m.parent !== clothes) m = m.parent; return m ? { piece: PIECES.find((p) => p.node === m) } : undefined;
   }
   if (ray.ray.direction.dot(new T.Vector3(0, 0, 1).transformDirection(hit.object.matrixWorld)) > 0) return; // seen from behind, he is in the way
   return { piece: PIECES.find((p) => p.node === hit.object), at: stand.worldToLocal(hit.point.clone()) };
@@ -213,7 +220,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const t = e.isPrimary && touched(e, true); press = t && { ...t, x: e.clientX, y: e.clientY }; if (!t || t.piece !== editing) return;
   if (editing.hinged) { gliding = null; drag = { swing: editing.params.raise, y: e.clientY }; fly = null; controls.enabled = false; e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId); return; }
   if (!t.at) return;
-  drag = { x: t.at.x - editing.params.x, y: t.at.y - editing.params.y, plane: new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(0, 0, 1).applyQuaternion(stand.quaternion), stand.localToWorld(t.at.clone())) };
+  const now = bend([editing.params.x, editing.params.y, t.at.z]); drag = { x: t.at.x - now[0], y: t.at.y - now[1], plane: new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(0, 0, 1).applyQuaternion(stand.quaternion), stand.localToWorld(t.at.clone())) };
   fly = null; controls.enabled = false; e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId);
 }, true);
 canvas.addEventListener('pointermove', (e) => {
@@ -221,7 +228,8 @@ canvas.addEventListener('pointermove', (e) => {
   if ('swing' in drag) { editing.params.raise = Math.min(105, Math.max(0, drag.swing + (drag.y - e.clientY) * 0.45)); panel.refresh(); changed(); return; }
   finger.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(finger, camera);
   const at = ray.ray.intersectPlane(drag.plane, new T.Vector3()); if (!at) return; stand.worldToLocal(at);
-  for (const c of editing.controls.flatMap((g) => g[1])) if (c.key === 'x' || c.key === 'y') { const v = at[c.key] - drag[c.key]; editing.params[c.key] = c.snap && Math.abs(v) < c.snap ? 0 : Math.min(c.max, Math.max(c.min, v)); }
+  const [x, y] = unbend([at.x - drag.x, at.y - drag.y, at.z]), to = { x, y };
+  for (const c of editing.controls.flatMap((g) => g[1])) if (c.key === 'x' || c.key === 'y') { const v = to[c.key]; editing.params[c.key] = c.snap && Math.abs(v) < c.snap ? 0 : Math.min(c.max, Math.max(c.min, v)); }
   panel.refresh(); changed();
 });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => {
@@ -254,10 +262,11 @@ async function wear(item, on = !item.on) {
 }
 async function load(item) {
   const node = await model('packed/' + item.id + '.glb', new T.MeshPhysicalMaterial({ color: item.color, roughness: 0.95, side: T.DoubleSide, bumpMap: cloth, bumpScale: 0.6, sheen: 0.35, sheenRoughness: 0.7, sheenColor: '#b9b4c4' }));
-  if (item.id === 'shirt') tuck(node); return node;
+  if (item.id === 'shirt') tuck(node); return pliable(node);
 }
 // the menu: body parts down the left, each with its pieces as large thumbnails, four to a row
 const SECTIONS = [ // a section may be split into groups, shown one at a time
+  ['body', 'Body', 'M20 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM7 15l5-2h8l5 2 2 9M7 15l-2 9M11 15v14M21 15v14M11 21h10'],
   ['head', 'Head', 'M5 19a11 13 0 0 1 22 0v3H5zM5 22v5h6v-5M27 22v5h-6v-5M16 6v16', [['helmet', 'Helmets'], ['face', 'Face covers']]],
   ['chest', 'Chest', 'M11 5 5 8l-3 7 5 2v10h18V17l5-2-3-7-6-3c-1 4-9 4-10 0z'],
   ['leggings', 'Leggings', 'M9 4h14l2 24h-6l-3-14-3 14H7zM8.700 9h14.600'],
@@ -279,7 +288,7 @@ function shelves() {
   for (const [id, title, d, groups] of SECTIONS) {
     const shelf = (mine, key) => { const rows = el('ul', { className: 'rows', id: 'rows-' + key }, ...mine.map(row)); for (let n = mine.length; n < ACROSS || n % ACROSS; n++) rows.append(el('li', { className: 'slot empty' }, el('span', {}, icon(d)), 'Empty')); return rows; };
     const all = items.filter((i) => i.section === id), rows = [];
-    if (groups) { const bar = el('div', { className: 'parts sub', role: 'group', ariaLabel: title }), lists = (subs[id] = {}); for (const [g, name] of groups) { const list = shelf(all.filter((i) => i.group === g), g), b = el('button', { id: 'group-' + g, onclick: () => choose(id, g) }, name); lists[g] = [b, list]; bar.append(b); rows.push(list); } rows.unshift(bar); choose(id, groups[0][0]); } else rows.push(shelf(all, id));
+    if (id === 'body') rows.push(bodies()); else if (groups) { const bar = el('div', { className: 'parts sub', role: 'group', ariaLabel: title }), lists = (subs[id] = {}); for (const [g, name] of groups) { const list = shelf(all.filter((i) => i.group === g), g), b = el('button', { id: 'group-' + g, onclick: () => choose(id, g) }, name); lists[g] = [b, list]; bar.append(b); rows.push(list); } rows.unshift(bar); choose(id, groups[0][0]); } else rows.push(shelf(all, id));
     const b = (tabs[id] = el('button', { id: 'section-' + id, onclick: () => pick(id) }, icon(d), title)), box = el('div', { id: 'panel-' + id }, ...rows);
     b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', box.id); box.setAttribute('role', 'tabpanel'); box.setAttribute('aria-labelledby', b.id);
     $('tabs').append(b); $('items').append(box);
@@ -287,11 +296,23 @@ function shelves() {
   let last; try { last = JSON.parse(localStorage.getItem(KEEP + 'section')); } catch {}
   pick(tabs[last] ? last : 'head');
 }
+// his body: a row of ready-made builds, and sliders for making his own
+const noBuilds = (e) => { console.error(e); fail('The body shapes could not load. Check your connection and try again.'); setTimeout(() => ($('msg').hidden = true), 5000); };
+let morph = null; // a change of build on its way
+function bodies() {
+  const list = el('ul', { className: 'rows', id: 'rows-body' }, ...BUILDS.map((b) => {
+    b.pic = el('canvas', { width: 256, height: 256, className: 'pic' }); b.button = el('button', { className: 'wear', id: 'build-' + b.id, onclick: () => take(b) }, b.pic, el('b', { textContent: b.name })); return el('li', { className: 'slot' }, b.button);
+  }));
+  build.adjust = el('button', { className: 'adjust', id: 'adjust-body', textContent: 'Adjust his build', onclick: async () => { try { await fetchBuilds(); edit(build); } catch (e) { noBuilds(e); } } });
+  chosen(); return el('div', { className: 'bodies' }, list, build.adjust);
+}
+function chosen() { for (const b of BUILDS) b.button?.setAttribute('aria-pressed', Object.keys(b.set).every((k) => Math.abs(b.set[k] - build.params[k]) < 1e-6)); }
+async function take(b) { try { await fetchBuilds(); } catch (e) { return noBuilds(e); } morph = { from: { ...build.params }, to: b.set, t: 0 }; }
 function choose(id, group) { for (const g in subs[id]) { const [b, list] = subs[id][g]; b.setAttribute('aria-pressed', g === group); list.hidden = g !== group; } }
 function pick(id, group) {
   if (group) choose(id, group);
   for (const k in tabs) { const on = k === id; tabs[k].setAttribute('aria-selected', on); tabs[k].tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; }
-  remember('section', id);
+  remember('section', id); if (id === 'body') fetchBuilds().then(() => { rest = 0; }, noBuilds);
 }
 $('tabs').onkeydown = (e) => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return;
@@ -306,8 +327,9 @@ const wearing = () => items.filter((i) => i.on).map((i) => i.id);
 const dress = (ids) => together(() => Promise.all(items.filter((i) => !!i.on !== ids.includes(i.id)).sort((a, b) => !!b.on - !!a.on).map((i) => wear(i, ids.includes(i.id))))); // take things off first, then put things on
 
 // ---- saved looks
-const portrait = new T.PerspectiveCamera(24, 0.75, 0.05, 60); portrait.position.set(1.75, 1.35, 4.8); portrait.lookAt(0, 1.05, 0);
+const portrait = new T.PerspectiveCamera(24, 0.75, 0.05, 60);
 function photo() {
+  const big = tall(); portrait.position.set(1.75 * big, 1.35, 4.8 * big); portrait.lookAt(0, 1.05 * big, 0);
   const out = el('canvas', { width: 240, height: 320 }), k = 1 / renderer.getPixelRatio(), turned = stand.rotation.y;
   stand.rotation.y = 0; renderer.shadowMap.needsUpdate = true; renderer.setScissorTest(true); renderer.setViewport(0, 0, 240 * k, 320 * k); renderer.setScissor(0, 0, 240 * k, 320 * k); renderer.render(scene, portrait);
   out.getContext('2d').drawImage(canvas, 0, canvas.height - 320, 240, 320, 0, 0, 240, 320);
@@ -315,11 +337,11 @@ function photo() {
   return out.toDataURL('image/jpeg', 0.85);
 }
 const openLooks = looksDialog($('looks'), {
-  capture: () => ({ worn: wearing(), pieces: structuredClone(Object.fromEntries(PIECES.map((p) => [p.id, p.params]))), photo: photo() }),
+  capture: () => ({ worn: wearing(), pieces: structuredClone(Object.fromEntries(SETTINGS.map((p) => [p.id, p.params]))), photo: photo() }),
   apply: async (look) => {
-    stopEditing();
-    for (const p of PIECES) { adopt(p, look.pieces?.[p.id]); remember(p.id, p.params); }
-    await dress(look.worn); remember('worn', wearing());
+    stopEditing(); morph = null; const body = { ...build.start, ...look.pieces?.body }; if (!standard(body)) await fetchBuilds().catch(noBuilds);
+    for (const p of SETTINGS) { adopt(p, look.pieces?.[p.id]); remember(p.id, p.params); }
+    await dress(look.worn); chosen(); go(28); remember('worn', wearing());
   },
 });
 $('save').onclick = () => openLooks(false); $('load').onclick = () => openLooks(true);
@@ -329,7 +351,7 @@ fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
   items.push(...list, ...PIECES); shelves(); resize(); if (room < 1) go(28);
   const recall = (key) => { try { const v = JSON.parse(localStorage.getItem(KEEP + key)); return Array.isArray(v) ? v : null; } catch { return null; } }, last = recall('worn'), seen = recall('seen') ?? ['socks', 'shirt', 'trousers', 'disk'];
   const fresh = items.filter((i) => !i.spare && (!last || !seen.includes(i.id))).map((i) => i.id); // a piece he has never seen goes on, so new work shows
-  await together(async () => { await Promise.all([arrives, dress([...(last ?? []), ...fresh])]); });
+  await together(async () => { await Promise.all([arrives, standard(build.params) || fetchBuilds().catch(noBuilds), dress([...(last ?? []), ...fresh])]); });
   stand.visible = true; $('msg').hidden = true; document.body.dataset.ready = document.body.dataset.dressed = 1; stir(); remember('seen', items.map((i) => i.id)); remember('worn', wearing());
   await tunic.ready(); stir(false); // so that everything has its picture
 }).catch((e) => { console.error(e); fail('The figure could not load. Reload the page to try again.'); });
@@ -341,7 +363,9 @@ $('fold').onclick = () => {
 // ---- views
 let fly = null, turning = false, room = 1; // room: the share of the screen's height left above the menu
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-function go(deg, y = 0.98, d = 4.9 * Math.max(1 / (room - (room < 1 ? 0.07 : 0)), 0.72 / camera.aspect)) {
+const tall = () => Math.max(1, rise(1.9) / 1.9);
+function go(deg, y = 0.05 + 0.93 * rise(1.9) / 1.9, d = 4.9 * tall() * Math.max(1 / (room - (room < 1 ? 0.07 : 0)), 0.72 / camera.aspect)) {
+  if (typeof y === 'function') y = y();
   const a = (deg * Math.PI) / 180, s = new T.Spherical().setFromVector3(new T.Vector3(Math.sin(a), 0.15 / d, Math.cos(a))); s.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, Math.hypot(d, 0.15)));
   fly = { t: new T.Vector3(0, y, 0), s, p: new T.Vector3().setFromSpherical(s).add(new T.Vector3(0, y, 0)) };
 }
@@ -367,7 +391,7 @@ go(28); flyOn(1); fly = null;
 controls.addEventListener('start', () => (fly = null)); controls.addEventListener('change', () => stir(false));
 canvas.addEventListener('webglcontextrestored', () => { pictured.clear(); stir(); });
 function turn(v) { turning = v; $('spin').setAttribute('aria-pressed', v); }
-for (const [id, ...v] of [['front', 0], ['side', 90], ['back', 180], ['head', 25, 1.84, 1.3]])
+for (const [id, ...v] of [['front', 0], ['side', 90], ['back', 180], ['head', 25, () => rise(1.7) + 0.14, 1.3]])
   $(id).onclick = () => { turn(false); if (stand.rotation.y) { stand.rotation.y = 0; stir(); } go(...v); };
 $('spin').onclick = () => turn(!turning);
 canvas.addEventListener('keydown', (e) => { // arrow keys walk round him, + and - step closer or back
@@ -382,6 +406,10 @@ renderer.setAnimationLoop(() => {
   if (fly) flyOn(still.matches ? 1 : 1 - Math.exp(-7 * dt));
   controls.update();
   if (gliding) { const { piece, key, to } = gliding, v = piece.params[key], next = still.matches ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt * 190); if (piece !== editing) gliding = null; else { piece.params[key] = next; panel.refresh(); changed(); if (next === to) gliding = null; } }
+  if (morph) { // grow into the new build
+    morph.t = still.matches ? 1 : Math.min(1, morph.t + dt / 0.5); const e = morph.t * morph.t * (3 - 2 * morph.t); for (const k in morph.to) build.params[k] = morph.t === 1 ? morph.to[k] : morph.from[k] + (morph.to[k] - morph.from[k]) * e;
+    if (morph.t === 1) { morph = null; remember('body', build.params); chosen(); if (editing === build) panel.refresh(); go(fly ? 28 : (new T.Spherical().setFromVector3(arm.copy(camera.position).sub(controls.target)).theta * 180) / Math.PI); } rest = 0; refit();
+  }
   if (stale) { stale = null; rest = 0; refit(); }
   rest += dt; if (rest > 0.12 && document.body.dataset.dressed && takePhotos()) stirred = true; // thumbnails wait until a slider rests, and borrow a corner of the canvas
   if (!stirred) return;

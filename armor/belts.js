@@ -5,7 +5,7 @@ import { Solid, TAU, add, dome, even, frames, mix, range, smooth, step, strap, t
 import { at, band, hang } from './waist.js';
 import { CORDS, LEATHERS, cord, leather } from './leather.js';
 import { anchor, bag } from './bags.js';
-import { metal } from './metals.js';
+import { softMetal } from './metals.js';
 
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, pct = (v) => `${Math.round(v * 100)}%`;
 export const place = (v) => { const a = Math.abs(v), s = v > 0 ? 'left' : 'right'; return a < 8 ? 'Front' : a > 172 ? 'Back' : a < 60 ? `Front ${s}` : a < 115 ? `${s === 'left' ? 'Left' : 'Right'} hip` : `Back ${s}`; };
@@ -25,7 +25,7 @@ function carry(p, group, wrap, b, thick, kit, tied) { // bags and the ring
   const f = anchor(kit, wrap, b, thick, p.ring, tied), h = group.getObjectByName('anchor'); h.position.set(...f.o); h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...['x', 'y', 'z'].map((k) => new T.Vector3(...f[k]))));
 }
 const shape = (p) => JSON.stringify({ ...p, metal: 0, color: 0, bags: p.bags.map((b) => (b.style === 'none' ? 0 : [b.style, b.size, b.at])) });
-function look(p, group, dyes) { for (const k in dyes) group.getObjectByName(k).material.color.set(dyes[k]); p.bags.forEach((b, i) => group.getObjectByName('bag' + i).material.color.set(b.color)); group.getObjectByName('metal').material = metal(p.metal); }
+function look(p, group, dyes) { for (const k in dyes) group.getObjectByName(k).material.color.set(dyes[k]); p.bags.forEach((b, i) => group.getObjectByName('bag' + i).material.color.set(b.color)); group.getObjectByName('metal').material = softMetal(p.metal); }
 const BAGS3 = () => [0, 1, 2].map((i) => ['bag' + i, leather()]);
 
 export const belt = {
