@@ -32,7 +32,8 @@ const RECIPES = {
 };
 export const METALS = Object.keys(RECIPES).map((id) => ({ id, name: RECIPES[id].name }));
 const made = {};
-export function metal(id, env) {
+export const shine = { env: null }; // the room's reflections, set once by room.js
+export function metal(id) {
   if (made[id]) return made[id];
   const q = RECIPES[id], big = clouds(q.seed, 4), fine = clouds(q.seed + 5, 32), dents = hammered(q.seed + 9, 260, 34);
   const paint = (srgb, f) => {
@@ -46,6 +47,6 @@ export function metal(id, env) {
     map: paint(true, (k) => q.color.map((c, i) => { const a = c + (q.stain[i] - c) * worn(k) * 0.75, l = 0.9 + fine[k] * 0.2; return (a + (q.rust[i] - a) * crust(k) * 0.8) * l; })),
     roughnessMap: paint(false, (k) => [0, 255 * Math.min(1, q.rough + worn(k) * 0.22 + crust(k) * 0.35 + (fine[k] - 0.5) * 0.18), 255 * (1 - crust(k) * 0.75)]),
     bumpMap: paint(false, (k) => { const h = 255 * (dents[k] * 0.86 + fine[k] * 0.14); return [h, h, h]; }),
-    bumpScale: 0.8, roughness: 1, metalness: 1, vertexColors: true, envMap: env, envMapIntensity: 0.75,
+    bumpScale: 0.8, roughness: 1, metalness: 1, vertexColors: true, envMap: shine.env, envMapIntensity: 0.75,
   }));
 }

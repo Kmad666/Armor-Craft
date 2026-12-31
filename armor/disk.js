@@ -1,7 +1,7 @@
 // A small round plate for the chest: the first piece of armour. Everything about it is a number the player can change.
 import * as T from 'three';
 import { near } from './body.js';
-import { TILE } from './metals.js';
+import { TILE, metal } from './metals.js';
 
 const cm = (v) => `${(v * 100).toFixed(1)} cm`, mm = (v) => `${(v * 1000).toFixed(1)} mm`, pct = (v) => `${Math.round(v * 100)}%`;
 export const disk = {
@@ -23,7 +23,9 @@ export const disk = {
     ]],
   ],
   start: { metal: 'iron', size: 0.16, width: 1, outline: 0, dome: 0.016, boss: 0.01, rim: 0.003, thick: 0.002, x: 0, y: 1.39, turn: 0 },
-  build, seat,
+  create: () => Object.assign(new T.Mesh(), { castShadow: true, receiveShadow: true }),
+  update(p, node) { node.geometry.dispose(); node.geometry = build(p); node.material = metal(p.metal); seat(p, node); },
+  seat,
 };
 
 const power = (p) => (p.outline < 0 ? 2 + p.outline * 0.85 : 2 + p.outline ** 2 * 9); // 2 is a circle, lower a diamond, higher a square

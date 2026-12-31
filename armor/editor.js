@@ -1,16 +1,20 @@
 // The Adjust panel. It is built from a piece's own list of controls, so new pieces get their menu for free.
 import { METALS } from './metals.js';
+import { DYES, PATTERNS, paint } from './wool.js';
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export function openEditor(panel, piece, { change, close }) {
   const p = piece.params, rows = [], swatches = {};
-  const metals = make('div', { className: 'metals' });
-  metals.setAttribute('role', 'radiogroup'); metals.setAttribute('aria-label', 'Metal');
-  for (const m of METALS) {
-    const pic = make('canvas', { className: 'pic', width: 152, height: 152 }), input = make('input', { type: 'radio', name: 'metal', value: m.id, id: 'metal-' + m.id });
-    input.onchange = () => { p.metal = m.id; change(); };
-    metals.append(make('label', {}, input, pic, m.name)); swatches[m.id] = pic; rows.push(() => (input.checked = p.metal === m.id));
+  const body = make('div', { className: 'body' });
+  if (p.metal) {
+    const metals = make('div', { className: 'metals' }); metals.setAttribute('role', 'radiogroup'); metals.setAttribute('aria-label', 'Metal');
+    for (const m of METALS) {
+      const pic = make('canvas', { className: 'pic', width: 152, height: 152 }), input = make('input', { type: 'radio', name: 'metal', value: m.id, id: 'metal-' + m.id });
+      input.onchange = () => { p.metal = m.id; change(); };
+      metals.append(make('label', {}, input, pic, m.name)); swatches[m.id] = pic; rows.push(() => (input.checked = p.metal === m.id));
+    }
+    body.append(make('h3', { textContent: 'Metal' }), metals);
   }
-  const body = make('div', { className: 'body' }, make('h3', { textContent: 'Metal' }), metals);
+  if (piece.parts) body.append(...dyes(piece, rows, change));
   for (const [title, list] of piece.controls) {
     const group = make('div', { className: 'group' }); body.append(make('h3', { textContent: title }), group);
     for (const c of list) {
@@ -22,9 +26,28 @@ export function openEditor(panel, piece, { change, close }) {
     }
   }
   const refresh = () => rows.forEach((f) => f());
-  const reset = make('button', { textContent: 'Reset', id: 'reset', onclick: () => { Object.assign(p, piece.start); refresh(); change(); } });
+  const reset = make('button', { textContent: 'Reset', id: 'reset', onclick: () => { Object.assign(p, structuredClone(piece.start)); refresh(); change(); } });
   const done = make('button', { textContent: 'Done', id: 'done', onclick: close });
   panel.replaceChildren(make('header', {}, make('h2', { textContent: piece.name }), reset, done), body);
   panel.hidden = false; refresh();
   return { refresh, swatches };
+}
+// colour and pattern, one part of the garment at a time
+function dyes(piece, rows, change) {
+  const p = piece.params; let part = piece.parts[0][0]; const now = () => p[piece.dyeKey(part)], pressed = (b, on) => b.setAttribute('aria-pressed', on);
+  const redo = []; const refresh = () => redo.forEach((f) => f()), set = (k, v) => { now()[k] = v; refresh(); change(); }; rows.push(refresh);
+  const which = make('div', { className: 'parts' }, ...piece.parts.map(([id, name]) => { const b = make('button', { id: 'part-' + id, onclick: () => { part = id; refresh(); } }, name); redo.push(() => pressed(b, part === id)); return b; }));
+  const colors = (key, label) => {
+    const own = make('input', { type: 'color', id: 'own-' + key, ariaLabel: label + ': your own', title: 'Your own color', oninput: () => set(key, own.value) });
+    redo.push(() => { own.value = now()[key]; own.classList.toggle('on', !DYES.some((d) => d[1] === now()[key])); });
+    return make('div', { className: 'dyes' }, ...DYES.map(([name, hex]) => { const b = make('button', { title: name, ariaLabel: `${label}: ${name}`, onclick: () => set(key, hex) }); b.dataset.dye = key + name; b.style.background = hex; redo.push(() => pressed(b, now()[key] === hex)); return b; }), own);
+  };
+  const patterns = make('div', { className: 'patterns' }, ...PATTERNS.map(([id, name]) => {
+    const tile = make('canvas', { width: 48, height: 48 }), pic = make('canvas', { width: 96, height: 96 }), b = make('button', { id: 'pattern-' + id, onclick: () => set('pattern', id) }, pic, name);
+    redo.push(() => { pressed(b, now().pattern === id); paint(tile, { ...now(), pattern: id }); const g = pic.getContext('2d'), n = id === 'halves' ? 1 : 2; for (let i = 0; i < n * n; i++) g.drawImage(tile, (i % n) * (96 / n), (i / n | 0) * (96 / n), 96 / n, 96 / n); });
+    return b;
+  }));
+  const second = make('div', {}, make('h4', { textContent: 'Second color' }), colors('second', 'Second color')); redo.push(() => (second.hidden = now().pattern === 'plain'));
+  const all = make('button', { className: 'all', id: 'use-all', textContent: 'Use on every part', onclick: () => { for (const [id] of piece.parts) p[piece.dyeKey(id)] = { ...now() }; change(); } });
+  return [make('h3', { textContent: 'Color and pattern' }), which, make('div', { className: 'dyeing' }, make('h4', { textContent: 'Color' }), colors('color', 'Color'), make('h4', { textContent: 'Pattern' }), patterns, second, all)];
 }
