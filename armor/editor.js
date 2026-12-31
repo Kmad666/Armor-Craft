@@ -12,13 +12,13 @@ export function openEditor(panel, piece, { change, close }) {
   }
   const body = make('div', { className: 'body' }, make('h3', { textContent: 'Metal' }), metals);
   for (const [title, list] of piece.controls) {
-    body.append(make('h3', { textContent: title }));
+    const group = make('div', { className: 'group' }); body.append(make('h3', { textContent: title }), group);
     for (const c of list) {
       const out = make('output'), input = make('input', { type: 'range', min: c.min, max: c.max, step: c.step, id: 'set-' + c.key });
       const put = () => { input.value = p[c.key]; out.textContent = c.show(p[c.key]); input.setAttribute('aria-valuetext', out.textContent); };
       input.oninput = () => { let v = +input.value; if (c.snap && Math.abs(v) < c.snap) v = 0; p[c.key] = v; out.textContent = c.show(v); input.setAttribute('aria-valuetext', out.textContent); change(); };
       input.onchange = put; rows.push(put);
-      body.append(make('label', { className: 'row' }, make('span', { textContent: c.name }), out, input));
+      group.append(make('label', { className: 'row' }, make('span', { textContent: c.name }), out, input));
     }
   }
   const refresh = () => rows.forEach((f) => f());

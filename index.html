@@ -9,27 +9,30 @@ h1{position:fixed;left:22px;top:16px;margin:0;font:400 30px/1.1 "Iowan Old Style
 nav{position:fixed;left:0;right:0;bottom:18px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:0 8px}
 button{font:500 15px system-ui,sans-serif;min-height:44px;padding:0 13px;border:0;border-radius:3px;background:#f3e9dc;color:#2b2522;cursor:pointer}
 button:hover{background:#fff}button[aria-pressed=true]{background:#d99a4e}button:focus-visible{outline:3px solid #d99a4e;outline-offset:2px}
-#wardrobe,#editor{position:fixed;top:16px;display:flex;flex-direction:column;background:#241d19ee;border-radius:6px;overflow:hidden;box-shadow:0 6px 28px #0007}
-#wardrobe{right:16px;width:272px;max-height:calc(100% - 32px)}#editor{left:16px;top:64px;width:272px;max-height:calc(100% - 148px)}#editor[hidden]{display:none}
+#dock{position:fixed;right:16px;top:16px;width:min(660px,52vw);max-height:calc(100% - 32px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#wardrobe,#editor{pointer-events:auto;display:flex;flex-direction:column;background:#241d19ee;border-radius:6px;overflow:hidden;box-shadow:0 6px 28px #0007}
+#wardrobe{flex:none}#wardrobe.shut{align-self:end}#wardrobe.shut #items,#wardrobe.shut .file{display:none}#editor{min-height:0}#editor[hidden]{display:none}
 h2,h3{margin:0;font-weight:400;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}h2{font-size:20px;line-height:1.2;flex:1}h3{font-size:17px;line-height:1.3;color:#dccdbb;padding:8px 8px 2px}
 header{display:flex;align-items:center;gap:4px;padding:8px 8px 4px 16px}
 header button{padding:0 10px;background:none;color:#f3e9dc;text-decoration:underline;text-underline-offset:3px}header button:hover{background:#ffffff18}
-#items{overflow-y:auto;padding:0 8px 8px}#wardrobe.shut #items,#wardrobe.shut .file{display:none}
-.file{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 8px 8px}
-.section>h3{padding:0}.section>h3 button{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 8px;background:none;color:#f3e9dc;font:inherit;text-align:left}.section>h3 button:hover{background:#ffffff18}
-.section>h3 button::before{content:"";width:7px;height:7px;border:solid #dccdbb;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}.section>h3 button[aria-expanded=true]::before{transform:rotate(45deg)}
-.section>h3 small{margin-left:auto;font:400 14px system-ui,sans-serif;color:#c9b9a7}
-.rows{list-style:none;margin:0;padding:0 0 4px;display:grid;gap:3px}.section>h3:has([aria-expanded=false])+.rows{display:none}
-.slot{position:relative;height:52px;border-radius:4px;background:#ffffff10}
-.slot.empty{height:26px;display:flex;align-items:center;padding-left:14px;background:none;border:1px dashed #ffffff30;color:#b8a898;font-size:14px}
-.wear{display:grid;grid-template-columns:44px 1fr 40px;align-items:center;gap:10px;width:100%;height:100%;padding:4px 8px 4px 4px;text-align:left;background:none;color:#f3e9dc;border-radius:4px}
-.wear:hover,.adjust:hover{background:#ffffff20}.wear:focus-visible,.adjust:focus-visible{outline-offset:-3px}
-.pic{width:76px;height:76px;border-radius:3px;background:#8a7867;display:block}.wear .pic{width:44px;height:44px;opacity:.4}.wear[aria-checked=true] .pic{opacity:1}
-.wear b{font-weight:500}
-.adjust{position:absolute;right:56px;top:4px;padding:0 8px;background:none;color:#f0b873}
-.sw{display:block;width:40px;height:22px;border-radius:11px;background:#5b5048;position:relative;transition:background .15s}
-.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#f3e9dc;transition:transform .15s}
-[aria-checked=true] .sw{background:#d99a4e}[aria-checked=true] .sw::after{transform:translateX(18px)}
+.file{display:flex}
+#items{display:grid;grid-template-columns:92px 1fr;min-height:0}
+#tabs{display:grid;align-content:start;gap:2px;padding:4px 0 8px 8px}
+#tabs button{position:relative;display:grid;justify-items:center;align-content:center;gap:1px;min-height:54px;padding:4px;background:none;color:#d8c8b6;font-size:14px;border-radius:4px 0 0 4px}
+#tabs button:hover{background:#ffffff12}#tabs button[aria-selected=true]{background:#ffffff1a;color:#fff}#tabs button[aria-selected=true] svg{color:#f0b873}#tabs button:focus-visible{outline-offset:-3px}
+#tabs .on::after{content:"";position:absolute;right:14px;top:8px;width:8px;height:8px;border-radius:50%;background:#d99a4e}
+svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.rows{list-style:none;height:calc(100% - 8px);margin:0 8px 8px 0;padding:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-content:start;background:#ffffff1a;border-radius:0 4px 4px 4px;max-height:min(420px,50vh);overflow-y:auto}.rows[hidden]{display:none}
+.slot{min-width:0;display:flex;flex-direction:column}
+.wear{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 4px;width:100%;padding:0 0 4px;text-align:left;background:none;color:#f3e9dc;border-radius:4px;font-size:14px}
+.wear:hover{background:#ffffff14}.wear .pic{grid-column:1/-1;opacity:.5}.wear[aria-checked=true] .pic{opacity:1;box-shadow:0 0 0 2px #d99a4e}
+.wear b{font-weight:500;padding-left:2px}
+.pic{width:100%;height:auto;aspect-ratio:1;border-radius:4px;background:#8a7867;display:block}.metals .pic{width:76px}
+.adjust{min-height:36px;padding:0 8px;background:#ffffff14;color:#f0b873;font-size:14px}.adjust:hover{background:#ffffff26}
+.empty{color:#b8a898;font-size:14px}.empty span{display:grid;place-items:center;aspect-ratio:1;margin-bottom:9px;border:1px dashed #ffffff40;border-radius:4px}.empty svg{width:36%;height:36%;opacity:.35}
+.sw{display:block;width:34px;height:20px;border-radius:10px;background:#5b5048;position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#f3e9dc;transition:transform .15s}
+[aria-checked=true] .sw{background:#d99a4e}[aria-checked=true] .sw::after{transform:translateX(14px)}
 #looks{width:min(460px,calc(100% - 24px));max-height:min(620px,calc(100% - 24px));padding:0 0 16px;border:0;border-radius:6px;background:#2b2320;color:#f3e9dc;box-shadow:0 12px 60px #000a}#looks::backdrop{background:#0008}
 #looks form{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:8px 16px 0}
 #look-name{min-width:0;height:44px;padding:0 12px;border:1px solid #8d7d6e;border-radius:3px;background:#1c1613;color:#f3e9dc;font:16px system-ui,sans-serif}#look-name:focus-visible{outline:3px solid #d99a4e;outline-offset:1px}
@@ -43,16 +46,21 @@ header button{padding:0 10px;background:none;color:#f3e9dc;text-decoration:under
 .metals label{position:relative;display:grid;justify-items:center;gap:4px;padding:8px 0 6px;border-radius:4px;background:#ffffff10;cursor:pointer}.metals label:hover{background:#ffffff20}
 .metals input{position:absolute;opacity:0}.metals label:has(:checked){box-shadow:inset 0 0 0 2px #d99a4e}.metals label:has(:focus-visible){outline:3px solid #f3e9dc;outline-offset:1px}
 .row{display:grid;grid-template-columns:1fr auto;padding:5px 8px 0;font-size:15px}.row output{color:#dccdbb;font-variant-numeric:tabular-nums}
+.group{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .row input{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:#d99a4e;cursor:pointer}
-@media(max-width:760px){#wardrobe,#editor{left:0;right:0;top:auto;bottom:0;width:auto;height:46%;max-height:none;border-radius:10px 10px 0 0}#wardrobe.shut{height:auto}
+nav{right:var(--right,0px)}
+@media(max-width:860px){#dock{left:0;right:0;top:auto;bottom:0;width:auto;max-height:none}#wardrobe,#editor{border-radius:10px 10px 0 0}#wardrobe.shut{align-self:auto}#editor{height:46vh}
 nav{bottom:calc(var(--below,0px) + 10px)}nav button{padding:0 9px}.editing nav,.editing #wardrobe{display:none}.row input{height:32px}}
-@media(prefers-reduced-motion:reduce){.sw,.sw::after,.section>h3 button::before{transition:none}}
+@media(max-width:560px){.group{grid-template-columns:1fr}#items{grid-template-columns:76px 1fr}#tabs{padding-left:4px}#tabs .on::after{right:8px}.rows{gap:6px;padding:6px;margin-right:4px}.wear{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:13px}.empty{font-size:13px;text-align:center}.adjust{padding:0;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
 </style></head><body>
 <canvas id="c" tabindex="0" aria-label="Viewing room. Drag to walk round the figure, scroll or pinch to zoom."></canvas>
 <h1>Armor Craft</h1>
-<section id="wardrobe" aria-label="Wardrobe"><header><h2>Wardrobe</h2><button id="fold" aria-expanded="true" aria-controls="items">Hide</button></header><div class="file"><button id="save">Save</button><button id="load">Load</button></div><div id="items"></div></section>
+<div id="dock">
+<section id="wardrobe" aria-label="Wardrobe"><header><h2>Wardrobe</h2><div class="file"><button id="save">Save</button><button id="load">Load</button></div><button id="fold" aria-expanded="true" aria-controls="items">Hide</button></header><div id="items"><div id="tabs" role="tablist" aria-orientation="vertical" aria-label="Body part"></div></div></section>
 <section id="editor" aria-label="Adjust" hidden></section>
+</div>
 <dialog id="looks" aria-labelledby="looks-title"></dialog>
 <nav><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="head">Head</button><button id="spin" aria-pressed="false">Turntable</button></nav>
 <div id="msg" role="status">Loading…</div>

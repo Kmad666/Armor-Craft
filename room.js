@@ -102,7 +102,7 @@ const armour = new T.Group(); armour.position.y = PLINTH; stand.add(armour);
 function edit(piece) {
   if (editing === piece) return;
   if (!piece.on) wear(piece);
-  editing = piece; document.body.classList.add('editing');
+  pick(piece.section); editing = piece; document.body.classList.add('editing');
   panel = openEditor($('editor'), piece, { change: changed, close: stopEditing });
   photos = true; turn(false); stand.rotation.y = 0; resize(); closeUp();
 }
@@ -182,12 +182,18 @@ async function load(item) {
   node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
   surface(node); return node;
 }
-// the menu: one section per part of the body, each with a fixed number of rows waiting to be filled
-const SECTIONS = [['chest', 'Chest'], ['leggings', 'Leggings'], ['boots', 'Boots'], ['misc', 'Misc']], ROWS = 4;
+// the menu: body parts down the left, each with its pieces as large thumbnails, four to a row
+const SECTIONS = [
+  ['chest', 'Chest', 'M11 5 5 8l-3 7 5 2v10h18V17l5-2-3-7-6-3c-1 4-9 4-10 0z'],
+  ['leggings', 'Leggings', 'M9 4h14l2 24h-6l-3-14-3 14H7zM8.700 9h14.600'],
+  ['boots', 'Boots', 'M10 4h10v12c0 3 8 3 8 9v3H10zM10 9h10M10 24h18'],
+  ['misc', 'Misc', 'M27 16a11 11 0 1 1-22 0 11 11 0 0 1 22 0zM19.500 16a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0z'],
+], ACROSS = 4;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const items = [], counts = {};
+const items = [], tabs = {};
+function icon(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 32 32'); s.setAttribute('aria-hidden', true); p.setAttribute('d', d); s.append(p); return s; }
 function row(item) {
-  const pic = item.build ? (item.pic = el('canvas', { width: 152, height: 152 })) : el('img', { src: 'garments/' + item.thumb, alt: '' }); pic.className = 'pic';
+  const pic = item.build ? (item.pic = el('canvas', { width: 256, height: 256 })) : el('img', { src: 'garments/' + item.thumb, alt: '' }); pic.className = 'pic';
   item.button = el('button', { className: 'wear', id: 'wear-' + item.id, onclick: () => wear(item) }, pic, el('b', { textContent: item.name }), el('i', { className: 'sw' }));
   item.button.setAttribute('role', 'switch'); item.button.setAttribute('aria-checked', false);
   const li = el('li', { className: 'slot' }, item.button);
@@ -195,15 +201,29 @@ function row(item) {
   return li;
 }
 function shelves() {
-  for (const [id, title] of SECTIONS) {
+  for (const [id, title, d] of SECTIONS) {
     const mine = items.filter((i) => i.section === id), rows = el('ul', { className: 'rows', id: 'rows-' + id }, ...mine.map(row));
-    for (let n = mine.length; n < ROWS; n++) rows.append(el('li', { className: 'slot empty', textContent: 'Empty' }));
-    const b = el('button', { id: 'section-' + id, onclick: () => b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true') }, title, (counts[id] = el('small')));
-    b.setAttribute('aria-expanded', true); b.setAttribute('aria-controls', rows.id);
-    $('items').append(el('div', { className: 'section' }, el('h3', {}, b), rows));
+    for (let n = mine.length; n < ACROSS || n % ACROSS; n++) rows.append(el('li', { className: 'slot empty' }, el('span', {}, icon(d)), 'Empty'));
+    const b = (tabs[id] = el('button', { id: 'section-' + id, onclick: () => pick(id) }, icon(d), title)), box = el('div', { id: 'panel-' + id }, rows);
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', box.id); box.setAttribute('role', 'tabpanel'); box.setAttribute('aria-labelledby', b.id);
+    $('tabs').append(b); $('items').append(box);
   }
+  let last; try { last = JSON.parse(localStorage.getItem(KEEP + 'section')); } catch {}
+  pick(tabs[last] ? last : 'chest');
 }
-function tally() { for (const [id] of SECTIONS) { const n = items.filter((i) => i.section === id && i.on).length; counts[id].textContent = n ? n + ' worn' : ''; } if (document.body.dataset.dressed) remember('worn', wearing()); }
+function pick(id) {
+  for (const k in tabs) { const on = k === id; tabs[k].setAttribute('aria-selected', on); tabs[k].tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; }
+  remember('section', id);
+}
+$('tabs').onkeydown = (e) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return;
+  const ids = Object.keys(tabs), at = ids.findIndex((k) => tabs[k] === document.activeElement), next = ids[(at + step + ids.length) % ids.length];
+  e.preventDefault(); pick(next); tabs[next].focus();
+};
+function tally() { // a dot marks each body part that has something on
+  for (const id in tabs) { const n = items.filter((i) => i.section === id && i.on).length; tabs[id].classList.toggle('on', n > 0); tabs[id].title = n ? n + ' worn' : ''; }
+  if (document.body.dataset.dressed) remember('worn', wearing());
+}
 const wearing = () => items.filter((i) => i.on).map((i) => i.id);
 const dress = (ids) => Promise.all(items.filter((i) => !!i.on !== ids.includes(i.id)).sort((a, b) => !!b.on - !!a.on).map(wear)); // take things off first, then put things on
 
@@ -244,12 +264,13 @@ function go(deg, y = 0.98, d = 4.9 * Math.max(1 / (room - (room < 1 ? 0.07 : 0))
   fly = { p: new T.Vector3(Math.sin(a) * d, y + 0.15, Math.cos(a) * d), t: new T.Vector3(0, y, 0) };
 }
 function resize() {
-  const w = innerWidth, h = innerHeight, phone = matchMedia('(max-width: 760px)').matches, menu = $('wardrobe'), ed = editing ? $('editor') : null;
-  const right = phone || menu.classList.contains('shut') ? 0 : menu.offsetWidth, left = ed && !phone ? ed.offsetWidth : 0, below = phone ? (ed ?? menu).offsetHeight : 0;
+  const w = innerWidth, h = innerHeight, phone = matchMedia('(max-width: 860px)').matches, menu = $('wardrobe'), dock = $('dock');
+  const right = phone || (menu.classList.contains('shut') && !editing) ? 0 : dock.offsetWidth + 16, below = phone ? dock.offsetHeight : 0;
+  document.body.style.setProperty('--right', right + 'px');
   document.body.style.setProperty('--below', below + 'px');
   room = 1 - below / h;
   renderer.setSize(w, h, false); camera.aspect = w / h; photos = true;
-  camera.setViewOffset(w, h, (right - left) / 2, below / 2, w, h); // keep him centred in the space the menus leave free
+  camera.setViewOffset(w, h, right / 2, below / 2, w, h); // keep him centred in the space the menus leave free
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
