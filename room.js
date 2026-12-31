@@ -7,7 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { setLayer } from './armor/body.js';
 import { METALS, metal, shine } from './armor/metals.js';
 import { disk } from './armor/disk.js';
-import { tunic } from './armor/tunic.js';
+import { COATS, tunic } from './armor/tunic.js';
+import { TORSO, groups } from './armor/layers.js';
 import { belt, rope } from './armor/belts.js';
 import { around } from './armor/waist.js';
 import { covers, helmet, meetHead } from './armor/head.js';
@@ -98,7 +99,7 @@ const arrives = model('packed/hero.glb', new T.MeshStandardMaterial({ color: '#b
 
 // ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
 // Pieces with a seat() are plates that rest on whatever is worn beneath; the rest are clothes that can be adjusted.
-const PIECES = [helmet, ...covers, tunic, disk, belt, rope], KEEP = 'armor-craft.';
+const PIECES = [helmet, ...covers, ...COATS, disk, belt, rope], KEEP = 'armor-craft.';
 shine.env = scene.environment;
 let swatches = false; // the metal swatches need taking
 let editing = null, panel = null, stale = null; // stale: a piece whose settings have just changed
@@ -118,9 +119,10 @@ for (const p of SETTINGS) {
 // refit() brings all of it up to date, and each piece is only remade if something about its shape has changed.
 let figure = null, held = 0;
 const garments = () => items.filter((i) => i.on && !i.update && i.node), belted = () => PIECES.find((p) => p.wraps && p.on && p.node);
+const coat = () => COATS.find((c) => c.on && c.loaded());
 function waist() { // everything a belt goes round
   const list = []; const take = (node, close, skip) => node?.traverse((m) => m.isMesh && m.name !== skip && list.push({ geometry: m.geometry, close }));
-  take(figure, true); for (const i of garments()) take(i.node, true); if (tunic.on && tunic.node) take(tunic.node, false, 'sleeves'); return around(list);
+  take(figure, true); for (const i of garments()) take(i.node, true); const c = coat(); if (c?.node) for (const m of c.node.children) if (m.name === 'torso' || m.name === 'skirt') take(m, false); return around(list);
 }
 function make(p, around = '') { // around: what it has to fit
   p.node ??= p.create(); const key = p.shape(p.params) + around, changed = p.node.userData.key !== key;
@@ -129,11 +131,11 @@ function make(p, around = '') { // around: what it has to fit
 }
 function refit() {
   if (held) return; reshape(build.params); const shift = headShift();
-  const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic'), has('shirt'), has('trousers') || has('socks'));
-  const b = PIECES.find((p) => p.wraps && p.on), t = tunic.on && tunic.loaded();
-  tunic.grip = b ? b.grip(b.params) : null; if (t) make(tunic);
-  for (const m of tucked) m.geometry.setDrawRange(0, (t && tunic.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
-  if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? tunic.node.userData.key : ''));
+  const has = (id) => (items.find((i) => i.id === id)?.on ? 1 : 0); uniforms.bodyWorn.value.set(has('shirt') || has('tunic') || has('doublet'), has('shirt'), has('trousers') || has('socks'));
+  const b = PIECES.find((p) => p.wraps && p.on), t = coat();
+  for (const c of COATS) c.belted = c === t && b ? b.grip(b.params) : null; if (t) make(t);
+  for (const m of tucked) m.geometry.setDrawRange(0, (t && t.params.sleeve > 0.13) || (m.userData.skin && has('shirt') && items.find((i) => i.id === 'shirt').node) ? m.userData.seen : Infinity);
+  if (figure && b) make(b, garments().map((i) => i.id).join() + (t ? t.id + t.node.userData.key : ''));
   for (const p of PIECES) if (p.head && p.on && figure) { make(p, p.needs && helmet.shape(helmet.params)); if (p.swing) p.swing(p.params, p.node); p.node.position.set(...shift); }
   for (const p of PIECES) if (!p.seat && !p.head) setLayer(p.id, p.on && p.node?.userData.key ? p.node : null, p.node?.userData.key);
   for (const i of items) if (!i.update && i.node) setLayer(i.id, i.on ? i.node : null);
@@ -147,7 +149,7 @@ const tucked = [];
 function tuck(node, skin) {
   node.traverse((m) => {
     if (!m.isMesh || !m.geometry.index || m.geometry.index.count < 9000) return;
-    const p = m.geometry.attributes.position, ix = m.geometry.index.array, under = (i) => (Math.abs(p.getX(i)) - 0.196) ** 2 + (p.getY(i) - (skin ? 1.42 : 1.39)) ** 2 + (p.getZ(i) * (skin ? 0.6 : 0.8)) ** 2 < (skin ? 0.003 : 0.0016), seen = [], hid = [];
+    const p = m.geometry.attributes.position, ix = m.geometry.index.array, under = (i) => (Math.abs(p.getX(i)) - 0.196) ** 2 + (p.getY(i) - 1.415) ** 2 + (p.getZ(i) * 0.65) ** 2 < 0.003, seen = [], hid = [];
     for (let t = 0; t < ix.length; t += 3) (under(ix[t]) && under(ix[t + 1]) && under(ix[t + 2]) ? hid : seen).push(ix[t], ix[t + 1], ix[t + 2]);
     ix.set(seen); ix.set(hid, seen.length); m.userData.seen = seen.length; m.userData.skin = skin; tucked.push(m);
   });
@@ -268,7 +270,7 @@ async function load(item) {
 const SECTIONS = [ // a section may be split into groups, shown one at a time
   ['body', 'Body', 'M20 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM7 15l5-2h8l5 2 2 9M7 15l-2 9M11 15v14M21 15v14M11 21h10'],
   ['head', 'Head', 'M5 19a11 13 0 0 1 22 0v3H5zM5 22v5h6v-5M27 22v5h-6v-5M16 6v16', [['helmet', 'Helmets'], ['face', 'Face covers']]],
-  ['chest', 'Chest', 'M11 5 5 8l-3 7 5 2v10h18V17l5-2-3-7-6-3c-1 4-9 4-10 0z'],
+  ['chest', 'Chest', 'M11 5 5 8l-3 7 5 2v10h18V17l5-2-3-7-6-3c-1 4-9 4-10 0z', groups(TORSO), 'padding'],
   ['leggings', 'Leggings', 'M9 4h14l2 24h-6l-3-14-3 14H7zM8.700 9h14.600'],
   ['boots', 'Boots', 'M10 4h10v12c0 3 8 3 8 9v3H10zM10 9h10M10 24h18'],
   ['misc', 'Misc', 'M27 16a11 11 0 1 1-22 0 11 11 0 0 1 22 0zM19.500 16a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0z'],
@@ -285,10 +287,10 @@ function row(item) {
   return li;
 }
 function shelves() {
-  for (const [id, title, d, groups] of SECTIONS) {
+  for (const [id, title, d, groups, first] of SECTIONS) {
     const shelf = (mine, key) => { const rows = el('ul', { className: 'rows', id: 'rows-' + key }, ...mine.map(row)); for (let n = mine.length; n < ACROSS || n % ACROSS; n++) rows.append(el('li', { className: 'slot empty' }, el('span', {}, icon(d)), 'Empty')); return rows; };
     const all = items.filter((i) => i.section === id), rows = [];
-    if (id === 'body') rows.push(bodies()); else if (groups) { const bar = el('div', { className: 'parts sub', role: 'group', ariaLabel: title }), lists = (subs[id] = {}); for (const [g, name] of groups) { const list = shelf(all.filter((i) => i.group === g), g), b = el('button', { id: 'group-' + g, onclick: () => choose(id, g) }, name); lists[g] = [b, list]; bar.append(b); rows.push(list); } rows.unshift(bar); choose(id, groups[0][0]); } else rows.push(shelf(all, id));
+    if (id === 'body') rows.push(bodies()); else if (groups) { const bar = el('div', { className: 'parts sub' + (groups.length > 3 ? ' layers' : ''), role: 'group', ariaLabel: title }), lists = (subs[id] = {}); for (const [g, name] of groups) { const list = shelf(all.filter((i) => i.group === g), g), b = el('button', { id: 'group-' + g, onclick: () => choose(id, g) }, name); lists[g] = [b, list]; bar.append(b); rows.push(list); } rows.unshift(bar); choose(id, first ?? groups[0][0]); } else rows.push(shelf(all, id));
     const b = (tabs[id] = el('button', { id: 'section-' + id, onclick: () => pick(id) }, icon(d), title)), box = el('div', { id: 'panel-' + id }, ...rows);
     b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', box.id); box.setAttribute('role', 'tabpanel'); box.setAttribute('aria-labelledby', b.id);
     $('tabs').append(b); $('items').append(box);
@@ -321,6 +323,7 @@ $('tabs').onkeydown = (e) => {
 };
 function tally() { // a dot marks each body part that has something on
   for (const id in tabs) { const n = items.filter((i) => i.section === id && i.on).length; tabs[id].classList.toggle('on', n > 0); tabs[id].title = n ? n + ' worn' : ''; }
+  for (const id in subs) for (const g in subs[id]) subs[id][g][0].classList.toggle('on', items.some((i) => i.section === id && i.group === g && i.on));
   if (document.body.dataset.dressed && !held) remember('worn', wearing());
 }
 const wearing = () => items.filter((i) => i.on).map((i) => i.id);

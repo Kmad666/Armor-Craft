@@ -17,7 +17,8 @@
   "file": "shirt.glb",
   "thumb": "shirt.png",
   "color": "#69463a",
-  "section": "chest"
+  "section": "chest",
+  "group": "shirt"
  },
  {
   "id": "trousers",

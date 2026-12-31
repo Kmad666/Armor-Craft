@@ -52,3 +52,26 @@ export function woolen() { // a material whose dye and pattern can be changed wi
   m.dye = (set) => { const k = JSON.stringify(set); if (k === last) return; last = k; paint(c, set); map.needsUpdate = true; m.sheenColor.set(set.color).lerp(new T.Color('#fff'), 0.25).multiplyScalar(0.6); };
   return m;
 }
+
+// quilted linen: padding between two cloths, held by rows of stitches. The padding is worked out for every pixel, so it stays crisp at any size.
+let canvas_;
+export function quilted() {
+  const m = woolen(), before = m.onBeforeCompile, q = { quilt: { value: new T.Vector4(1, 0.034, 0.005, 1) } }; canvas_ ??= Object.assign(wool().clone(), { needsUpdate: true }); canvas_.repeat.set(3, 3);
+  m.normalMap = canvas_; m.normalScale.set(0.55, 0.55); m.sheen = 0.25;
+  m.quilt = (p, seam) => q.quilt.value.set({ plain: 0, channels: 1, diamonds: 2 }[p.quilt], p.scale, p.deep * 0.19 * p.scale, seam ? 1 : 0);
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r); Object.assign(s.uniforms, q);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+uniform vec4 quilt; // kind, spacing, height, whether there is an opening down the front
+float puff(vec2 u) { if (quilt.x < 0.5) return 1.0; const float P = 3.14159265; return quilt.x < 1.5 ? pow(abs(cos(P * u.x)), 0.5) : pow(abs(cos(P * (u.x + u.y)) * cos(P * (u.x - u.y))), 0.42); }
+float rise(vec2 u) { float h = puff(u), seam = quilt.w * smoothstep(0.0022, 0.0004, abs(u.x - 0.5) * quilt.y); float along = (quilt.x < 1.5 ? u.y : u.y * 1.4) * quilt.y; return quilt.z * (h + 0.16 * (1.0 - h) * step(0.5, quilt.x) * sin(along * 900.0 + 2.0 * sin(along * 131.0))) - 0.002 * seam; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  float near_ = 1.0 - smoothstep(0.12, 0.45, max(fwidth(vMapUv.x), fwidth(vMapUv.y)));
+  float puffed = mix(0.8, puff(vMapUv), near_); diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.5, puffed));
+  diffuseColor.rgb *= 1.0 - 0.65 * quilt.w * smoothstep(0.0014, 0.0004, abs(vMapUv.x - 0.5) * quilt.y);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float h0 = rise(vMapUv); vec2 dh = vec2(rise(vMapUv + ux) - h0, rise(vMapUv + uy) - h0) * near_;
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`);
+  };
+  return m;
+}

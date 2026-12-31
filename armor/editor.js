@@ -66,5 +66,5 @@ function dyes(piece, rows, change) {
   }));
   const second = make('div', {}, make('h4', { textContent: 'Second color' }), colors('second', 'Second color')); redo.push(() => (second.hidden = now().pattern === 'plain'));
   const all = make('button', { className: 'all', id: 'use-all', textContent: 'Use on every part', onclick: () => { for (const [id] of piece.parts) p[piece.dyeKey(id)] = { ...now() }; change(); } });
-  return [make('h3', { textContent: 'Color and pattern' }), which, make('div', { className: 'dyeing' }, make('h4', { textContent: 'Color' }), colors('color', 'Color'), make('h4', { textContent: 'Pattern' }), patterns, second, all)];
+  return [make('h3', { textContent: piece.patterned === false ? 'Color' : 'Color and pattern' }), which, make('div', { className: 'dyeing' }, make('h4', { textContent: 'Color' }), colors('color', 'Color'), ...(piece.patterned === false ? [] : [make('h4', { textContent: 'Pattern' }), patterns, second]), all)];
 }
