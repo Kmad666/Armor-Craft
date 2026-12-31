@@ -3,6 +3,10 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { addSurface } from './armor/body.js';
+import { METALS, metal } from './armor/metals.js';
+import { disk } from './armor/disk.js';
+import { openEditor } from './armor/editor.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -74,9 +78,84 @@ new GLTFLoader().load('model/hero.glb', (g) => {
     m.material = new T.MeshStandardMaterial({ color: '#b3a79b', roughness: 0.62 });
     m.castShadow = m.receiveShadow = true;
   });
-  g.scene.position.y = PLINTH; stand.add(g.scene);
+  g.scene.position.y = PLINTH; stand.add(g.scene); surface(g.scene);
   $('msg').remove(); document.body.dataset.ready = 1;
 }, undefined, () => { $('msg').textContent = 'The figure could not load. Reload the page to try again.'; });
+
+// ---- armour. Each piece is a set of numbers: build() turns them into metal, seat() lays it on the body.
+const PIECES = [disk], KEEP = 'armor-craft.';
+const surface = (node) => { addSurface(node); for (const p of PIECES) if (p.node) p.seat(p.params, p.node); };
+let editing = null, panel = null, photos = true; // photos: thumbnails need retaking
+for (const p of PIECES) {
+  p.params = { ...p.start };
+  try { Object.assign(p.params, JSON.parse(localStorage.getItem(KEEP + p.id))); } catch {}
+}
+function forge(p) {
+  p.node ??= Object.assign(new T.Mesh(), { castShadow: true, receiveShadow: true });
+  p.node.geometry.dispose(); p.node.geometry = p.build(p.params); p.node.material = metal(p.params.metal, scene.environment);
+  p.seat(p.params, p.node); photos = true;
+}
+function changed() {
+  forge(editing);
+  try { localStorage.setItem(KEEP + editing.id, JSON.stringify(editing.params)); } catch {}
+}
+const armour = new T.Group(); armour.position.y = PLINTH; stand.add(armour);
+function edit(piece) {
+  if (editing === piece) return;
+  if (!piece.on) wear(piece);
+  editing = piece; document.body.classList.add('editing');
+  panel = openEditor($('editor'), piece, { change: changed, close: stopEditing });
+  photos = true; turn(false); stand.rotation.y = 0; resize(); closeUp();
+}
+function stopEditing() {
+  if (!editing) return;
+  const b = editing.adjust; editing = panel = null; document.body.classList.remove('editing'); $('editor').hidden = true; resize(); go(28); b.focus();
+}
+const closeUp = () => go(24, PLINTH + editing.params.y, 1.75 * Math.max(1, 0.8 / camera.aspect));
+addEventListener('keydown', (e) => e.key === 'Escape' && stopEditing());
+
+// thumbnails are photographs of the real piece, taken in a corner of the canvas just before a frame is drawn
+const studio = new T.Scene(), lens = new T.PerspectiveCamera(20, 1, 0.01, 5), sitter = new T.Mesh();
+{ const l = new T.DirectionalLight('#fff4e4', 4); l.position.set(-1, 1.6, 1.4); studio.add(sitter, l); studio.background = new T.Color('#8a7867'); }
+function photograph(geometry, material, into) {
+  geometry.computeBoundingBox(); const s = geometry.boundingBox.getSize(new T.Vector3());
+  sitter.geometry = geometry; sitter.material = material; sitter.rotation.set(-0.25, -0.5, 0);
+  lens.position.z = (Math.max(s.x, s.y) * 0.62) / Math.tan(0.1745) + 0.02;
+  const px = into.width / renderer.getPixelRatio();
+  renderer.setScissorTest(true); renderer.setViewport(0, 0, px, px); renderer.setScissor(0, 0, px, px); renderer.render(studio, lens);
+  into.getContext('2d').drawImage(canvas, 0, canvas.height - into.height, into.width, into.height, 0, 0, into.width, into.height);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+function takePhotos() {
+  photos = false;
+  for (const p of PIECES) if (p.pic && p.node) photograph(p.node.geometry, p.node.material, p.pic);
+  if (panel) for (const m of METALS) photograph(editing.node.geometry, metal(m.id, scene.environment), panel.swatches[m.id]);
+}
+
+// touch the piece to open its menu; while the menu is open, drag the piece to move it
+const ray = new T.Raycaster(), finger = new T.Vector2(); let drag = null, press = null;
+function touched(e) {
+  finger.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(finger, camera);
+  const hit = ray.intersectObjects(armour.children, false)[0]; // only the armour: testing the whole figure on every move is slow
+  if (!hit || ray.ray.direction.dot(new T.Vector3(0, 0, 1).transformDirection(hit.object.matrixWorld)) > 0) return; // seen from behind, he is in the way
+  return { piece: PIECES.find((p) => p.node === hit.object), at: stand.worldToLocal(hit.point.clone()) };
+}
+canvas.addEventListener('pointerdown', (e) => {
+  const t = e.isPrimary && touched(e); press = t && { ...t, x: e.clientX, y: e.clientY }; if (!t || t.piece !== editing) return;
+  drag = { x: t.at.x - editing.params.x, y: t.at.y - editing.params.y, plane: new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(0, 0, 1).applyQuaternion(stand.quaternion), stand.localToWorld(t.at.clone())) };
+  fly = null; controls.enabled = false; e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId);
+}, true);
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons) canvas.style.cursor = touched(e) ? 'grab' : ''; return; }
+  finger.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(finger, camera);
+  const at = ray.ray.intersectPlane(drag.plane, new T.Vector3()); if (!at) return; stand.worldToLocal(at);
+  for (const c of editing.controls.flatMap((g) => g[1])) if (c.key === 'x' || c.key === 'y') { const v = at[c.key] - drag[c.key]; editing.params[c.key] = c.snap && Math.abs(v) < c.snap ? 0 : Math.min(c.max, Math.max(c.min, v)); }
+  panel.refresh(); changed();
+});
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => {
+  if (drag) { drag = null; controls.enabled = true; } else if (press && n === 'pointerup' && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) edit(press.piece);
+  press = null;
+});
 
 // ---- wardrobe. Every garment is modelled in the figure's own space, so it snaps on at his origin.
 // garments/garments.json lists them; one garment per slot can be worn at a time.
@@ -91,29 +170,30 @@ function show(item, on) { item.on = on; item.button.setAttribute('aria-checked',
 async function wear(item) {
   const on = !item.on;
   show(item, on);
-  if (on && worn[item.slot]) { stand.remove(worn[item.slot].node); show(worn[item.slot], false); }
-  if (!on) { stand.remove(item.node); delete worn[item.slot]; return; }
+  if (on && worn[item.slot]) { worn[item.slot].node?.removeFromParent(); show(worn[item.slot], false); }
+  if (!on) { if (editing === item) stopEditing(); item.node?.removeFromParent(); delete worn[item.slot]; return; }
   worn[item.slot] = item;
-  item.node ??= await load(item);
-  if (worn[item.slot] === item) stand.add(item.node); // it may have been taken off while loading
+  if (item.build) forge(item); else item.node ??= await load(item);
+  if (worn[item.slot] === item) (item.build ? armour : stand).add(item.node); // it may have been taken off while loading
 }
 async function load(item) {
   const { scene: node } = await new GLTFLoader().loadAsync('garments/' + item.file);
   node.position.y = PLINTH;
   const mat = new T.MeshPhysicalMaterial({ color: item.color, roughness: 0.95, side: T.DoubleSide, bumpMap: cloth, bumpScale: 0.6, sheen: 0.35, sheenRoughness: 0.7, sheenColor: '#b9b4c4' });
   node.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } });
-  return node;
+  surface(node); return node;
 }
-fetch('garments/garments.json').then((r) => r.json()).then(async (list) => {
-  for (const item of list) {
-    const b = (item.button = document.createElement('button')), img = new Image(), label = document.createElement('span'), name = document.createElement('b'), sw = document.createElement('i');
-    img.src = 'garments/' + item.thumb; img.alt = ''; name.textContent = item.name; sw.className = 'sw';
-    b.id = 'wear-' + item.id; b.setAttribute('role', 'switch'); label.append(name, sw); b.append(img, label);
-    b.onclick = () => wear(item); $('items').append(b);
-  }
-  await Promise.all(list.map(wear));
-  document.body.dataset.dressed = 1;
-});
+function card(item) {
+  const box = document.createElement('div'), b = (item.button = document.createElement('button')), label = document.createElement('span'), name = document.createElement('b'), sw = document.createElement('i');
+  const pic = item.build ? (item.pic = Object.assign(document.createElement('canvas'), { width: 152, height: 152 })) : Object.assign(new Image(), { src: 'garments/' + item.thumb, alt: '' });
+  pic.className = 'pic'; name.textContent = item.name; sw.className = 'sw'; box.className = 'card'; b.className = 'wear';
+  b.id = 'wear-' + item.id; b.setAttribute('role', 'switch'); label.append(name, sw); b.append(pic, label); b.onclick = () => wear(item); box.append(b);
+  if (item.build) box.append((item.adjust = Object.assign(document.createElement('button'), { className: 'adjust', id: 'adjust-' + item.id, textContent: 'Adjust', onclick: () => edit(item) })));
+  return box;
+}
+function shelf(title, list) { const h = document.createElement('h3'); h.textContent = title; $('items').append(h, ...list.map(card)); return Promise.all(list.map(wear)); }
+shelf('Armor', PIECES);
+fetch('garments/garments.json').then((r) => r.json()).then((list) => shelf('Clothing', list)).then(() => (document.body.dataset.dressed = 1));
 $('fold').onclick = () => {
   const shut = $('wardrobe').classList.toggle('shut');
   $('fold').textContent = shut ? (innerWidth > 640 ? 'Show' : 'Wardrobe') : 'Hide'; $('fold').setAttribute('aria-expanded', !shut); resize();
@@ -127,9 +207,10 @@ function go(deg, y = 0.98, d = 4.9 * Math.max(1, 0.72 / camera.aspect)) {
   fly = { p: new T.Vector3(Math.sin(a) * d, y + 0.15, Math.cos(a) * d), t: new T.Vector3(0, y, 0) };
 }
 function resize() {
-  const w = innerWidth, h = innerHeight, panel = $('wardrobe').classList.contains('shut') ? 0 : $('wardrobe').offsetWidth;
-  renderer.setSize(w, h, false); camera.aspect = w / h;
-  camera.setViewOffset(w, h, panel / 2, 0, w, h); // keep him centred in the space the wardrobe leaves free
+  const w = innerWidth, h = innerHeight, phone = w <= 640, ed = editing ? $('editor') : null;
+  const right = $('wardrobe').classList.contains('shut') ? 0 : $('wardrobe').offsetWidth, left = ed && !phone ? ed.offsetWidth : 0, below = ed && phone ? ed.offsetHeight : 0;
+  renderer.setSize(w, h, false); camera.aspect = w / h; photos = true;
+  camera.setViewOffset(w, h, (right - left) / 2, below / 2, w, h); // keep him centred in the space the menus leave free
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -149,5 +230,6 @@ renderer.setAnimationLoop(() => {
     if (camera.position.distanceTo(fly.p) < 0.003) fly = null;
   }
   controls.update();
+  if (photos) takePhotos();
   renderer.render(scene, camera);
 });

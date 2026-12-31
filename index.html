@@ -4,30 +4,41 @@
 <style>
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;background:#2b2522;color:#f3e9dc;color-scheme:dark;font:16px/1.5 system-ui,sans-serif;overflow:hidden}
-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
 h1{position:fixed;left:22px;top:16px;margin:0;font:400 30px/1.1 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;pointer-events:none;text-shadow:0 1px 8px #0008}
 nav{position:fixed;left:0;right:0;bottom:18px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:0 8px}
 button{font:500 15px system-ui,sans-serif;min-height:44px;padding:0 13px;border:0;border-radius:3px;background:#f3e9dc;color:#2b2522;cursor:pointer}
 button:hover{background:#fff}button[aria-pressed=true]{background:#d99a4e}button:focus-visible{outline:3px solid #d99a4e;outline-offset:2px}
-#wardrobe{position:fixed;right:16px;top:16px;width:224px;max-height:calc(100% - 32px);display:flex;flex-direction:column;background:#241d19ee;border-radius:6px;overflow:hidden;box-shadow:0 6px 28px #0007}
-#wardrobe h2{margin:0;font:400 20px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;flex:1}
-#wardrobe header{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px}
-#fold{padding:0 10px;background:none;color:#f3e9dc;text-decoration:underline;text-underline-offset:3px}#fold:hover{background:#ffffff18}
+#wardrobe,#editor{position:fixed;top:16px;display:flex;flex-direction:column;background:#241d19ee;border-radius:6px;overflow:hidden;box-shadow:0 6px 28px #0007}
+#wardrobe{right:16px;width:224px;max-height:calc(100% - 32px)}#editor{left:16px;top:64px;width:272px;max-height:calc(100% - 148px)}#editor[hidden]{display:none}
+h2,h3{margin:0;font-weight:400;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}h2{font-size:20px;line-height:1.2;flex:1}h3{font-size:17px;line-height:1.3;color:#dccdbb;padding:8px 8px 2px}
+header{display:flex;align-items:center;gap:4px;padding:8px 8px 4px 16px}
+header button{padding:0 10px;background:none;color:#f3e9dc;text-decoration:underline;text-underline-offset:3px}header button:hover{background:#ffffff18}
 #items{overflow-y:auto;padding:0 8px 8px;display:grid;gap:8px}#wardrobe.shut #items{display:none}
-#items button{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:12px;width:100%;padding:6px;text-align:left;background:#ffffff10;color:#f3e9dc;border-radius:4px}
-#items button:hover{background:#ffffff20}
-#items img{width:76px;height:76px;border-radius:3px;background:#6b5d52;opacity:.45;display:block}#items [aria-checked=true] img{opacity:1;background:#8a7867}
-#items b{font-weight:500;display:block}
+.card{background:#ffffff10;border-radius:4px;overflow:hidden}
+.wear{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:12px;width:100%;padding:6px;text-align:left;background:none;color:#f3e9dc;border-radius:4px}
+.wear:hover,.adjust:hover{background:#ffffff20}.wear:focus-visible,.adjust:focus-visible{outline-offset:-3px}
+.pic{width:76px;height:76px;border-radius:3px;background:#8a7867;display:block}.wear .pic{opacity:.4}.wear[aria-checked=true] .pic{opacity:1}
+.card b{font-weight:500;display:block}
+.adjust{display:block;width:100%;background:none;color:#f0b873;border-top:1px solid #ffffff1c;border-radius:0}
 .sw{display:block;width:40px;height:22px;margin-top:6px;border-radius:11px;background:#5b5048;position:relative;transition:background .15s}
 .sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#f3e9dc;transition:transform .15s}
 [aria-checked=true] .sw{background:#d99a4e}[aria-checked=true] .sw::after{transform:translateX(18px)}
-@media(max-width:640px){#wardrobe{right:8px;top:8px;width:92px}#wardrobe header{padding:4px;justify-content:center}#wardrobe h2{display:none}#items{padding:0 6px 6px}#items button{grid-template-columns:1fr;gap:4px;text-align:center;justify-items:center}#items img{width:66px;height:66px}.sw{margin:4px auto 2px}#fold{font-size:14px;padding:0 4px}nav button{padding:0 9px!important}}
+.body{overflow-y:auto;padding:0 8px 12px}
+.metals{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 8px}
+.metals label{position:relative;display:grid;justify-items:center;gap:4px;padding:8px 0 6px;border-radius:4px;background:#ffffff10;cursor:pointer}.metals label:hover{background:#ffffff20}
+.metals input{position:absolute;opacity:0}.metals label:has(:checked){box-shadow:inset 0 0 0 2px #d99a4e}.metals label:has(:focus-visible){outline:3px solid #f3e9dc;outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr auto;padding:5px 8px 0;font-size:15px}.row output{color:#dccdbb;font-variant-numeric:tabular-nums}
+.row input{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:#d99a4e;cursor:pointer}
+@media(max-width:640px){#wardrobe{right:8px;top:8px;width:92px;max-height:calc(100% - 84px)}#wardrobe header{padding:4px;justify-content:center}#wardrobe h2{display:none}#wardrobe h3{padding:2px 0 0;text-align:center;font-size:15px}#items{padding:0 6px 6px;gap:6px}.wear{grid-template-columns:1fr;gap:4px;text-align:center;justify-items:center}.wear .pic{width:66px;height:66px}.sw{margin:4px auto 2px}#fold{font-size:14px;padding:0 4px}nav button{padding:0 9px}
+#editor{left:0;right:0;top:auto;bottom:0;width:auto;height:46%;max-height:none;border-radius:10px 10px 0 0}.editing nav,.editing #wardrobe{display:none}.row input{height:32px}}
 @media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
 </style></head><body>
 <canvas id="c" tabindex="0" aria-label="Viewing room. Drag to walk round the figure, scroll or pinch to zoom."></canvas>
 <h1>Armor Craft</h1>
 <section id="wardrobe" aria-label="Wardrobe"><header><h2>Wardrobe</h2><button id="fold" aria-expanded="true" aria-controls="items">Hide</button></header><div id="items"></div></section>
+<section id="editor" aria-label="Adjust" hidden></section>
 <nav><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="head">Head</button><button id="spin" aria-pressed="false">Turntable</button></nav>
 <div id="msg" role="status">Loading…</div>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>

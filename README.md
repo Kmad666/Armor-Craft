@@ -1,6 +1,12 @@
 # Armor Craft
 
-A heroically proportioned man, 1.90 m tall, standing in a simple viewing room. Armour will be made for him piece by piece.
+A dressing-up game built around armor, in the spirit of Dressmaker. The player picks pieces of armor and accessories, puts them on the figure, and tweaks each one until it looks right.
+
+What every step builds towards:
+
+1. A selection of armor pieces and accessories to put on the figure, over his clothes.
+2. Every piece has its own Adjust menu: what it is made of, its shape and where it sits.
+3. Pieces fit the body and layer over what is already worn.
 
 Live: https://kmad666.github.io/armor-craft/ (every push to `main` deploys)
 
@@ -8,6 +14,7 @@ Live: https://kmad666.github.io/armor-craft/ (every push to `main` deploys)
 - `index.html`, `room.js`: the viewing room. No build step: `python3 -m http.server` and open it. three.js 0.170 is in `vendor/`.
 - `figure/recipe.py`: proportions, every one a number. `figure/sculpt.py`: muscle definition, drawn as brush strokes. `figure/build.py`: pose.
 - `garments/`: clothing. Each piece is its own `.glb`, modelled in the figure's space so it snaps on at his origin, and listed in `garments.json` with its slot, colour and thumbnail (one piece per slot). `trousers.py`, `socks.py` and `shirt.py` cut them from his measurements, check that no skin pokes through and render the thumbnail; shared steps are in `pattern.py`.
+- `armor/`: armor, made in the browser from numbers so it can be adjusted live. `disk.js` is one piece: its controls, starting values, shape and how it rests on the body. `metals.js` paints iron and bronze, `body.js` maps the dressed chest so plates never cut into it, and `editor.js` builds the Adjust menu from a piece's list of controls.
 
 ## Rebuild
 
