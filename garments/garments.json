@@ -9,6 +9,15 @@
   "color": "#c4b69c"
  },
  {
+  "id": "shirt",
+  "name": "Shirt",
+  "slot": "torso",
+  "layer": 1,
+  "file": "shirt.glb",
+  "thumb": "shirt.png",
+  "color": "#69463a"
+ },
+ {
   "id": "trousers",
   "name": "Trousers",
   "slot": "legs",

@@ -25,29 +25,47 @@ def resample(p,n,closed=False):
     q=np.stack([np.interp(t,d,p[:,k]) for k in range(p.shape[1])],1); return q[:-1] if closed else q
 
 def _edges(Q): return np.sort(np.vstack([Q[:,[0,1]],Q[:,[1,2]],Q[:,[2,3]],Q[:,[3,0]]]),1)
-def settle(V,Q,v,fq,gap,weight,rounds=60,mid=False):
-    """Ease the cloth smooth while holding it at least gap off the skin. weight(V): how much each point may relax."""
+def settle(V,Q,v,fq,gap,weight,rounds=60,mid=False,axis=None,most=None):
+    """Ease the cloth smooth while holding it at least gap off the skin. weight(V): how much each point may relax.
+    An open edge keeps its place along axis (one unit vector per point; straight up if not given).
+    most: the furthest each point may stand off the skin."""
     from mathutils.bvhtree import BVHTree; from mathutils import Vector as X
     bt=BVHTree.FromPolygons(v.tolist(),fq.tolist()); V=V.copy(); n=len(V); ef=_edges(Q); ef=ef[ef[:,0]!=ef[:,1]]
     u,c=np.unique(ef,axis=0,return_counts=True); rim=np.zeros(n,bool); rim[u[c==1].ravel()]=True
-    e=np.vstack([u,u[:,::-1]]); deg=np.bincount(e[:,0],minlength=n); y0=V[:,1].copy(); w=weight(V)
+    e=np.vstack([u,u[:,::-1]]); deg=np.bincount(e[:,0],minlength=n); w=weight(V); V0=V.copy(); axis=np.tile([0.,1,0],(n,1)) if axis is None else axis
     centre=(abs(V[:,0])<1e-6)&mid
     def avg(A): B=np.zeros_like(A); np.add.at(B,e[:,0],A[e[:,1]]); return B/deg[:,None]
     def hold(V):
         for i,p in enumerate(V):
             h=bt.find_nearest(X(p)); d=(X(p)-h[0]).dot(h[1])
             if d<gap: V[i]=np.array(h[0]+h[1]*gap)
+            elif most is not None and d>most[i]: V[i]=np.array(h[0]+(X(p)-h[0]).normalized()*most[i])
         return V
     for r in range(rounds):
-        V=V+(avg(V)-V)*w[:,None]; V[centre,0]=0; V[rim,1]=y0[rim]
+        V=V+(avg(V)-V)*w[:,None]; V[centre,0]=0; V[rim]+=axis[rim]*((V0-V)[rim]*axis[rim]).sum(1)[:,None]
         if r%3==2: V=hold(V)
     V=hold(V); V[centre,0]=0; return V
-def turn_edge(V,Q,N,loop,dy,flip,steps=((.0007,.0007),(.0022,.0005),(.0026,-.014))):
+def clear(V,Q,skin,out,gap,rounds=8):
+    """Points on the skin can still show through the middle of a face: lift the faces over them. skin, out: the body points covered and which way each faces."""
+    from mathutils.bvhtree import BVHTree; from mathutils import Vector as X
+    V=V.copy()
+    for _ in range(rounds):
+        bt=BVHTree.FromPolygons(V.tolist(),[list(dict.fromkeys(q)) for q in Q.tolist()]); up=np.zeros(len(V)); D=np.zeros_like(V); k=0
+        for p,n in zip(skin,out):
+            h=bt.find_nearest(X(p)); e=h[0]-X(p); d=e.dot(h[1])
+            if -.004<d<gap and h[1].dot(X(n))>.6 and (e-h[1]*d).length<.0005:      # this piece of cloth, not the far side of a fold or an open edge
+                k+=1
+                for i in Q[h[2]]:
+                    if gap-d>up[i]: up[i]=gap-d; D[i]=np.array(h[1])*(gap-d)
+        if not k: break
+        V+=D
+    return V
+def turn_edge(V,Q,N,loop,dy,flip,steps=((.0007,.0007),(.0022,.0005),(.0026,-.014)),along=(0,1,0)):
     """Fold an open edge inward so it reads as cloth with thickness. V and Q are lists, extended in place."""
-    prev=list(loop)
+    prev=list(loop); d=np.array(along,float)
     for inn,up in steps:
         cur=[]
-        for i in loop: n=N[i]*[1,0,1]; n=n/(np.linalg.norm(n)+1e-9); V.append(V[i]-n*inn+np.array([0,dy*up,0])); cur.append(len(V)-1)
+        for i in loop: n=N[i]-d*(N[i]@d); n=n/(np.linalg.norm(n)+1e-9); V.append(V[i]-n*inn+d*dy*up); cur.append(len(V)-1)
         for i in range(len(loop)): j=(i+1)%len(loop); q=(prev[i],prev[j],cur[j],cur[i]); Q.append(q if flip else q[::-1])
         prev=cur
 def check(V,Q,v,fq,outer,skin):
@@ -72,7 +90,7 @@ def export(name,V,Q,uv,view,body=None):
     """Write name.glb, and name.png for the wardrobe menu. uv(points)->(u,v) in metres. view: azimuth, height, span."""
     import bpy,json,math,mathutils,render as R
     item=next(g for g in json.load(open(os.path.join(HERE,'garments.json'))) if g['id']==name); rgb=[int(item['color'][i:i+2],16)/255 for i in (1,3,5)]; lin=[c**2.2 for c in rgb]
-    s,a=R.scene(); o=R.to_mesh(name.title(),V,Q.tolist(),0); me=o.data; lay=me.uv_layers.new(name='UVMap')
+    s,a=R.scene(); o=R.to_mesh(name.title(),V,[list(dict.fromkeys(q)) for q in Q.tolist()],0); me=o.data; lay=me.uv_layers.new(name='UVMap')
     for p in me.polygons:
         u,t=uv(V[list(p.vertices)]); L=2*np.pi*.09; u=np.where(u-u[0]>L/2,u-L,np.where(u-u[0]<-L/2,u+L,u))
         for li,x,y in zip(p.loop_indices,u,t): lay.data[li].uv=(x,y)
